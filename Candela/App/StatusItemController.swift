@@ -85,6 +85,19 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   // properties: the tap's thread and the executor must outlive launch.
   private var keyActionExecutor: KeyActionExecutor?
   private var mediaKeyTap: MediaKeyEventTap?
+  /// Whether the watchdog's ping can be delivered; the tap runs only while it can.
+  private let tapDeliveryGate = TapDeliveryGate()
+  /// Re-reads the lock and session state while suspended, so a missed resume
+  /// notification cannot leave the tap released for good.
+  private var tapDeliveryReconcile: Task<Void, Never>?
+  /// The deferred arm of a watchdog relaunch whose tap never confirmed a ping.
+  private var tapRecoveryHold: Task<Void, Never>?
+  private var tapRecoveryReleased = false
+  /// The end of the recovery chain: armed again only at the next wake or unlock.
+  private var tapRecoveryAwaitingWake = false
+  /// Retries a re-arm after a resume that did not take: the start lands just as
+  /// the session changes state, and no later edge may come to retry it.
+  private var tapRearmCheck: Task<Void, Never>?
   /// Whether the Accessibility grant was observed on this Mac. The file can
   /// migrate with the account, so its contents must match the current machine.
   private let grantMarker = MediaKeyGrantMarker()
@@ -307,6 +320,25 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         displayManager.noteSleep() // nonisolated + synchronous: safe from any queue
       })
     }
+    let gate = tapDeliveryGate
+    for entry in Self.tapDeliverySignals {
+      let center = entry.distributed ? DistributedNotificationCenter.default() : workspaceCenter
+      let signal = entry.signal
+      sleepWakeObservers.append(center.addObserver(forName: entry.name, object: nil, queue: nil) { [weak self] _ in
+        let transition = gate.note(signal)
+        Task { @MainActor in
+          self?.tapDeliveryChanged(transition)
+          if signal.isReturn { self?.releaseTapRecoveryAtWake() }
+        }
+      })
+    }
+    // The previous process released its tap on suspension; a launch reading can
+    // miss that the screens are still asleep, so start suspended until a return.
+    if TapRecoveryLaunch.launchedSuspended(in: ProcessInfo.processInfo.arguments) {
+      tapDeliveryChanged(gate.note(.screensSlept))
+    }
+    // Read after the observers exist, so no edge can fall between the two.
+    tapDeliveryChanged(reconcileTapDelivery())
     for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
       sleepWakeObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
         displayManager.noteWake()
@@ -576,7 +608,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     let executor = KeyActionExecutor(model: model, hud: hud)
     keyActionExecutor = executor
     shortcutManager = ShortcutManager(model: model, executor: executor)
-    let tap = MediaKeyEventTap { press in
+    let tap = MediaKeyEventTap(deliveryGate: tapDeliveryGate) { press in
       Task { @MainActor in
         // Built INSIDE the press closure on purpose: the live read per press is
         // what closes fork bug 3, and is why the fine-scale prefs carry no
@@ -1542,13 +1574,146 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     grantMarker.record()
   }
 
+  /// The lock pair is private API, the same pair `LockStateObserver` reads.
+  static let tapDeliverySignals: [(name: Notification.Name, signal: TapDeliveryState.Signal, distributed: Bool)] = [
+    (NSWorkspace.screensDidSleepNotification, .screensSlept, false),
+    (NSWorkspace.screensDidWakeNotification, .screensWoke, false),
+    (NSWorkspace.sessionDidResignActiveNotification, .sessionResigned, false),
+    (NSWorkspace.sessionDidBecomeActiveNotification, .sessionActivated, false),
+    (Notification.Name("com.apple.screenIsLocked"), .locked, true),
+    (Notification.Name("com.apple.screenIsUnlocked"), .unlocked, true),
+  ]
+
+  /// The tap is released while delivery is suspended: the watchdog cannot see a
+  /// wedge then, and an unseen wedge freezes input until power-off.
+  /// Reads the gate, not `transition`: the main-actor hop can reorder transitions.
+  private func tapDeliveryChanged(_ transition: TapDeliveryState.Transition?) {
+    guard transition != nil else { return }
+    if tapDeliveryGate.snapshot.suspended {
+      // The prober releases the tap itself, after checking for a wedge first.
+      model.noteTapDisarmed()
+      startTapDeliveryReconcile()
+    } else {
+      // Always a fresh tap: one that survived a brief suspension can hold a ping
+      // the system dropped, and the prober may have released it unseen.
+      model.noteTapDisarmed()
+      refreshTapConfig()
+      scheduleTapRearmCheck()
+    }
+  }
+
+  private func scheduleTapRearmCheck() {
+    tapRearmCheck?.cancel()
+    tapRearmCheck = Task { @MainActor [weak self] in
+      for _ in 0..<5 {
+        try? await Task.sleep(for: .seconds(3))
+        guard !Task.isCancelled, let self else { return }
+        // Only a start that should have taken: not one declined on purpose for
+        // want of a grant, a permanent failure or a recovery hold.
+        guard !self.tapDeliveryGate.snapshot.suspended,
+              self.model.accessibility.isGranted,
+              !self.model.isTapPermanentlyUnavailable,
+              self.tapRecoveryReleased,
+              self.model.lastArmedTapConfig == nil,
+              self.mediaKeyTap?.hasLivePort == false
+        else { return }
+        self.log.info("media-key tap not armed after resume; retrying")
+        self.refreshTapConfig()
+      }
+    }
+  }
+
+  /// A held launch, timed or waiting for a wake, arms when the person returns.
+  private func releaseTapRecoveryAtWake() {
+    guard !tapRecoveryReleased, tapRecoveryAwaitingWake || tapRecoveryHold != nil,
+          !tapDeliveryGate.snapshot.suspended
+    else { return }
+    tapRecoveryHold?.cancel()
+    tapRecoveryAwaitingWake = false
+    tapRecoveryReleased = true
+    log.notice("media-key tap re-armed at wake after the recovery relaunches")
+    model.noteTapDisarmed()
+    refreshTapConfig()
+    scheduleTapRearmCheck()
+  }
+
+  /// Restarted on every suspension, so each one gets the quick first check.
+  private func startTapDeliveryReconcile() {
+    tapDeliveryReconcile?.cancel()
+    tapDeliveryReconcile = Task { @MainActor [weak self] in
+      var firstCheck = true
+      while !Task.isCancelled {
+        // The first check soon after the edge; then rarely, since a sleep or
+        // lock can last all night.
+        try? await Task.sleep(for: .seconds(firstCheck ? 5 : 30))
+        firstCheck = false
+        guard !Task.isCancelled, let self else { return }
+        guard self.tapDeliveryGate.snapshot.suspended else { return }
+        let transition = self.reconcileTapDelivery()
+        self.tapDeliveryChanged(transition)
+        if transition == .resumed { self.releaseTapRecoveryAtWake() }
+      }
+    }
+  }
+
+  private func reconcileTapDelivery() -> TapDeliveryState.Transition? {
+    tapDeliveryGate.reconcile(TapDeliveryState.Reading(
+      session: CGSessionCopyCurrentDictionary() as? [String: Any],
+      displaysAsleep: Self.onlineDisplaysAsleep()
+    ))
+  }
+
+  /// Empty when the list cannot be read, which the reading treats as unknown.
+  private static func onlineDisplaysAsleep() -> [Bool] {
+    var count: UInt32 = 0
+    guard CGGetOnlineDisplayList(0, nil, &count) == .success, count > 0 else { return [] }
+    var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+    guard CGGetOnlineDisplayList(count, &ids, &count) == .success else { return [] }
+    return ids.prefix(Int(count)).map { CGDisplayIsAsleep($0) != 0 }
+  }
+
   private func startMediaKeyTap() {
     guard let mediaKeyTap else { return }
     // Every start route stops here rather than failing and logging again.
     guard !model.isTapPermanentlyUnavailable else { return }
-    if ProcessInfo.processInfo.arguments.contains(MediaKeyEventTap.watchdogRecoveryArgument) {
-      log.error("media-key tap disarmed for this launch: the watchdog never received its first ping")
-      model.noteTapPermanentlyUnavailable()
+    if !tapRecoveryReleased {
+      guard !tapRecoveryAwaitingWake else {
+        model.noteTapDisarmed()
+        return
+      }
+      let attempt = TapRecoveryLaunch.attempt(in: ProcessInfo.processInfo.arguments)
+      switch TapRecoveryLaunch.plan(forAttempt: attempt) {
+      case .armNow:
+        tapRecoveryReleased = true
+      case .armAfter(let delay):
+        if tapRecoveryHold == nil {
+          log.notice("media-key tap deferred: relaunch \(attempt) after an unconfirmed watchdog ping")
+          let gate = tapDeliveryGate
+          tapRecoveryHold = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            while !Task.isCancelled, !gate.snapshot.settled(at: Date()) {
+              try? await Task.sleep(for: .seconds(5))
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.tapRecoveryReleased = true
+            self.startMediaKeyTap()
+            self.scheduleTapRearmCheck()
+          }
+        }
+        model.noteTapDisarmed()
+        return
+      case .armAtNextWake:
+        log.error(
+          "media-key tap held until the next wake or unlock: \(attempt) relaunches in a row never received the watchdog's ping"
+        )
+        tapRecoveryAwaitingWake = true
+        model.noteTapDisarmed()
+        return
+      }
+    }
+    // Released while delivery is suspended; the resume transition re-arms it.
+    guard !tapDeliveryGate.snapshot.suspended else {
+      model.noteTapDisarmed()
       return
     }
     // Computed once and recorded only on success: `lastArmedTapConfig` is what is
