@@ -60,7 +60,8 @@ final class MediaKeyEventTap {
   nonisolated static let watchdogLog = Logger(
     subsystem: "com.rydersel.Candela", category: "tap-watchdog"
   )
-  nonisolated static let watchdogRecoveryArgument = "--skip-media-key-tap"
+  /// Fed by the app's sleep, lock and session observers; read by the prober.
+  nonisolated let deliveryGate: TapDeliveryGate
 
   /// Called (on an arbitrary thread) after the watchdog monitor performs an
   /// emergency teardown. The controller uses it to re-check the grant after a
@@ -102,7 +103,11 @@ final class MediaKeyEventTap {
 
   /// `onPress` is invoked on the tap thread; the consumer is responsible for
   /// hopping to the main actor (`Task { @MainActor in … }`).
-  init(onPress: @escaping @Sendable (MediaKeyPress) -> Void) {
+  init(
+    deliveryGate: TapDeliveryGate,
+    onPress: @escaping @Sendable (MediaKeyPress) -> Void
+  ) {
+    self.deliveryGate = deliveryGate
     self.onPress = onPress
     self.configLock = OSAllocatedUnfairLock(
       initialState: WatchConfig(watchedKeys: [], interceptAlternateBrightnessKeys: false)
@@ -136,6 +141,7 @@ final class MediaKeyEventTap {
     let configLock = self.configLock
     let runtime = self.runtime
     let onPress = self.onPress
+    let deliveryGate = self.deliveryGate
     /// Watchdog heartbeat, shared by the callback, the prober and the monitor:
     /// (ping posted, ping seen by the callback, probe in flight, prober loop
     /// completed). Created before the callback closure so the callback can
@@ -152,7 +158,20 @@ final class MediaKeyEventTap {
       // Self-ping marker: our own prober posted this event. Stamp its arrival
       // and swallow it, since it is not for the system.
       if type.rawValue == UInt32(NX_SYSDEFINED), watchdogPing.matches(event) {
-        heartbeat.withLock { $0.pingSeen = Date(); $0.pingPosted = nil }
+        let now = Date()
+        let posted = heartbeat.withLock { hb -> Date? in
+          let posted = hb.pingPosted
+          hb.pingSeen = now; hb.pingPosted = nil
+          return posted
+        }
+        deliveryGate.notePingConfirmed()
+        // Log data for sizing `TapDeliveryState.resumeGrace`.
+        if let posted, now.timeIntervalSince(posted) > 1 {
+          let suspended = deliveryGate.snapshot.suspended
+          Self.watchdogLog.notice(
+            "ping answered late: \(now.timeIntervalSince(posted)) s, delivery suspended=\(suspended)"
+          )
+        }
         return nil
       }
       if type == .tapDisabledByTimeout {
@@ -286,16 +305,42 @@ final class MediaKeyEventTap {
       while true {
         let current = watchdogRuntime.withLockUnchecked { $0.port === watchdogPort }
         guard current else { Self.watchdogLog.debug("prober: port gone, exiting"); return }
+        // The one place the tap is released on suspension: off the main actor,
+        // which menu tracking can starve, and able to look for a wedge first.
+        if deliveryGate.snapshot.suspended {
+          guard Self.teardown(watchdogRuntime, ifStillHolding: watchdogPort) else { return }
+          // After the teardown, so a ping answered in between still counts.
+          let hb = heartbeat.withLock { $0 }
+          switch TapDeliveryState.onSuspension(
+            pingConfirmed: hb.pingSeen != nil, pingOutstanding: hb.pingPosted != nil
+          ) {
+          case .releaseQuietly:
+            Self.watchdogLog.notice("ping delivery suspended: tap released")
+            return
+          case .relaunch:
+            let age = hb.pingPosted.map { Date().timeIntervalSince($0) } ?? -1
+            Self.watchdogLog.fault(
+              "tap released on suspension without proof input was flowing (ping outstanding \(age) s, answered=\(hb.pingSeen != nil)): relaunching in case it wedged"
+            )
+            Self.relaunchAndExit(
+              thisTapConfirmed: hb.pingSeen != nil, processConfirmed: deliveryGate.pingEverConfirmed,
+              launchedSuspended: true)
+          }
+        }
         // Post the ping only if the previous one arrived: a stuck ping must keep
         // its original timestamp so the monitor's clock runs from the FIRST
-        // unanswered post.
+        // unanswered post. Nor until delivery has settled after a resume: the
+        // system drops a ping posted while it cannot deliver one.
         let dueForPing = pollsSinceLastPing >= pollsPerPing
-        let shouldPost = dueForPing && heartbeat.withLock { hb -> Bool in
+        let shouldPost = dueForPing && deliveryGate.snapshot.settled(at: Date())
+          && heartbeat.withLock { hb -> Bool in
           guard hb.pingPosted == nil else { return false }
           hb.pingPosted = Date()
           return true
         }
-        pollsSinceLastPing = dueForPing ? 1 : pollsSinceLastPing + 1
+        // Counted from the last post, not the last due poll, so the first ping
+        // after a resume goes out the moment the grace ends.
+        pollsSinceLastPing = shouldPost ? 1 : pollsSinceLastPing + 1
         if shouldPost {
           let result = watchdogPing.post()
           if result != KERN_SUCCESS {
@@ -354,13 +399,22 @@ final class MediaKeyEventTap {
           Self.watchdogLog.notice(
             "slept \(Int(seconds)) s across a tick; stamps reset, no verdict"
           )
-          heartbeat.withLock { $0.pingPosted = nil; $0.probing = nil; $0.alive = now.wall }
+          // Resetting an unanswered ping also withdraws this tap's proof that
+          // input flows, so a suspension seen next relaunches rather than
+          // releasing quietly over a wedge the reset hid.
+          heartbeat.withLock { hb in
+            if hb.pingPosted != nil { hb.pingSeen = nil }
+            hb.pingPosted = nil; hb.probing = nil; hb.alive = now.wall
+          }
           continue
         case .wedged(let pingLost, let probeStuck, let proberDead):
           let pingAge = hb.pingPosted.map { now.wall.timeIntervalSince($0) } ?? -1
           let seenAge = hb.pingSeen.map { now.wall.timeIntervalSince($0) } ?? -1
+          // Sizes `TapDeliveryState.resumeGrace`: a fire soon after a resume
+          // means delivery was still catching up.
+          let sinceResume = deliveryGate.snapshot.resumedAt.map { now.wall.timeIntervalSince($0) } ?? -1
           Self.watchdogLog.fault(
-            "EMERGENCY: pingLost=\(pingLost) probeStuck=\(probeStuck) proberDead=\(proberDead) pingAge=\(pingAge) lastPingSeenAge=\(seenAge)"
+            "EMERGENCY: pingLost=\(pingLost) probeStuck=\(probeStuck) proberDead=\(proberDead) pingAge=\(pingAge) lastPingSeenAge=\(seenAge) sinceResume=\(sinceResume)"
           )
           Self.teardown(watchdogRuntime)
           // Invalidating the port is NOT enough once the wedge has formed
@@ -371,24 +425,21 @@ final class MediaKeyEventTap {
           // which point the pipeline is free again. A false fire costs one app
           // blink, which is why the sleep case above never reaches here.
           Self.watchdogLog.fault("event pipeline wedged: exiting to clear it; relauncher spawned")
-          let relauncher = Process()
-          relauncher.executableURL = URL(fileURLWithPath: "/bin/sh")
-          var arguments = [
-            "-c", "sleep 2; /usr/bin/open \"$@\"", "candela-relaunch", Bundle.main.bundlePath,
-          ]
-          // A system that never delivered the first heartbeat could reject
-          // this route on every launch. Keep native key interception off for
-          // the recovery launch so the rest of Candela remains usable.
-          if hb.pingSeen == nil { arguments += ["--args", Self.watchdogRecoveryArgument] }
-          relauncher.arguments = arguments
-          try? relauncher.run()
-          exit(70)
+          Self.relaunchAndExit(
+            thisTapConfirmed: hb.pingSeen != nil, processConfirmed: deliveryGate.pingEverConfirmed,
+            launchedSuspended: deliveryGate.snapshot.suspended)
         }
       }
     }
     monitor.name = "MediaKeyEventTap.revocationMonitor"
     monitor.start()
     isRunning = true
+  }
+
+  /// False once any teardown has run, including the prober's own release on
+  /// suspension, which `isRunning` does not see.
+  nonisolated var hasLivePort: Bool {
+    runtime.withLockUnchecked { $0.port != nil }
   }
 
   /// Invalidates the tap and stops the run-loop thread. Safe to call when not
@@ -404,6 +455,53 @@ final class MediaKeyEventTap {
     configLock.withLock { $0 = config }
   }
 
+  /// Claimed by the first thread to relaunch: the prober and the monitor can
+  /// both reach `exit`, and two concurrent calls are undefined.
+  private nonisolated static let exiting = OSAllocatedUnfairLock(initialState: false)
+
+  /// Process death is the only cure for an established wedge: the relauncher's
+  /// sleep outlives this process, by which point the pipeline is free again.
+  private nonisolated static func relaunchAndExit(
+    thisTapConfirmed: Bool, processConfirmed: Bool, launchedSuspended: Bool
+  ) -> Never {
+    let first = exiting.withLock { claimed -> Bool in
+      defer { claimed = true }
+      return !claimed
+    }
+    guard first else {
+      // The other thread is already exiting; park until it does.
+      while true { Thread.sleep(forTimeInterval: 60) }
+    }
+    let relauncher = Process()
+    relauncher.executableURL = URL(fileURLWithPath: "/bin/sh")
+    relauncher.arguments = TapRecoveryLaunch.relauncherArguments(
+      bundlePath: Bundle.main.bundlePath,
+      thisTapConfirmed: thisTapConfirmed,
+      processConfirmed: processConfirmed,
+      attempt: TapRecoveryLaunch.attempt(in: ProcessInfo.processInfo.arguments),
+      launchedSuspended: launchedSuspended
+    )
+    try? relauncher.run()
+    exit(70)
+  }
+
+  /// Tears down only the tap `port` belongs to, checked under the same lock, so
+  /// a thread acting for an old tap cannot release its replacement.
+  @discardableResult
+  private nonisolated static func teardown(
+    _ runtime: OSAllocatedUnfairLock<TapRuntime>, ifStillHolding port: CFMachPort
+  ) -> Bool {
+    let old = runtime.withLockUnchecked { state -> TapRuntime? in
+      guard state.port === port else { return nil }
+      let old = state
+      state = TapRuntime()
+      return old
+    }
+    guard let old else { return false }
+    invalidate(old)
+    return true
+  }
+
   /// Nonisolated so `deinit` can share it with `stop()`. Invalidating source and
   /// port ends callback dispatch; the tap thread then exits `CFRunLoopRun()` and
   /// releases the trampoline block it retains, so teardown never frees the block
@@ -414,6 +512,10 @@ final class MediaKeyEventTap {
       state = TapRuntime()
       return old
     }
+    invalidate(old)
+  }
+
+  private nonisolated static func invalidate(_ old: TapRuntime) {
     if let source = old.source {
       CFRunLoopSourceInvalidate(source)
     }
