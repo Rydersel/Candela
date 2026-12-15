@@ -28,3 +28,6 @@ export const onRequestGet = async (context: FunctionContext) => {
   }
   return redirect(githubUrl)
 }
+
+// A HEAD probe is not a click: same redirect, no event.
+export const onRequestHead = (_context: FunctionContext) => redirect(githubUrl)

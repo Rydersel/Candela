@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { onRequestPost as visit } from './analytics/visit'
 import { onRequestPost as optOut } from './analytics/opt-out'
 import { onRequestPost as optIn } from './analytics/opt-in'
-import { onRequestGet as github } from './github'
-import { onRequestGet as download } from './download'
+import { onRequestGet as github, onRequestHead as githubHead } from './github'
+import { onRequestGet as download, onRequestHead as downloadHead } from './download'
 import type { D1Database, D1PreparedStatement, FunctionContext } from './lib/runtime'
 
 class Statement implements D1PreparedStatement {
@@ -154,6 +154,27 @@ describe('analytics routes', () => {
     expect(response.status).toBe(302)
     expect(db.statements.length).toBeGreaterThan(0)
     expect(events.downloads.slice(before)).toContainEqual({ indexes: ['guide'], blobs: ['guide', 'unknown', 'unknown'], doubles: [1] })
+  })
+
+  // Link checkers and the release checklist probe with HEAD; without a handler the
+  // request falls through to static assets and answers 404 for a working link.
+  it('answers HEAD with the same redirects and records nothing', async () => {
+    const db = new Database()
+    const before = { downloads: events.downloads.length, github: events.github.length }
+    const head = (path: string) => new Request(`https://candela.fyi${path}`, {
+      method: 'HEAD',
+      headers: { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' },
+      redirect: 'manual',
+    })
+    const dl = await downloadHead(context(head('/download?placement=hero'), db))
+    expect(dl.status).toBe(302)
+    expect(dl.headers.get('location')).toBe(latestDmg)
+    const gh = await githubHead(context(head('/github?placement=hero'), db))
+    expect(gh.status).toBe(302)
+    expect(gh.headers.get('location')).toBe('https://github.com/Rydersel/Candela')
+    expect(db.statements).toHaveLength(0)
+    expect(events.downloads).toHaveLength(before.downloads)
+    expect(events.github).toHaveLength(before.github)
   })
 
   it('sends the download to the newest disk image the appcast lists', async () => {

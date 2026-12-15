@@ -28,3 +28,8 @@ export const onRequestGet = async (context: FunctionContext) => {
   }
   return redirect(await latestArchiveUrl(context.env.ASSETS, context.request.url))
 }
+
+// Link checkers and release checks probe with HEAD; a probe is not a download,
+// so it gets the redirect without an event.
+export const onRequestHead = async (context: FunctionContext) =>
+  redirect(await latestArchiveUrl(context.env.ASSETS, context.request.url))
