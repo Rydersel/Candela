@@ -30,6 +30,29 @@ the Mac wakes from sleep. Quitting also ends the hold. It is never saved across
 app launches. Keep Awake also stops idle, blackout, unfocused and regional
 dimming from starting while the hold is active; lock dimming still applies.
 
+## Keep the Mac awake with the lid closed
+
+On a MacBook, expand **Keep display awake** and turn on **Keep awake with lid
+closed**. On first use, Candela explains why it needs a background helper.
+Click **Set Up Helper** and follow the guide in System Settings to turn on Candela
+under background app activity. macOS may ask for an administrator password.
+When you start from the menu bar, Keep Awake starts after approval and
+Candela shows the end time. Choose **Not Now** to leave sleep unchanged.
+Setting up the helper for [automated jobs](automation.md) is separate and
+doesn’t start a timer.
+
+The main switch, duration slider, and **Custom End Time…** apply to the whole
+session. Turning on the lid-closed switch starts Keep Awake if it was off.
+It keeps an existing deadline, or starts a timer for the duration shown.
+If the duration is **Until turned off**, lid-closed mode uses one hour.
+Turning off the modifier allows lid-close sleep again and keeps the display hold
+running. Turning off the main switch ends both.
+
+The helper restores normal sleep when the last lid-closed hold ends.
+A manual timer runs to its deadline even if you quit Candela.
+If another app or command has already disabled sleep, Candela leaves that
+override in place.
+
 ## Pause OLED dimming
 
 Click an enrolled display's care status below its name, then choose **Pause Dimming for
@@ -39,8 +62,8 @@ the current pause unchanged, and **Resume Now** ends it early. The same choices
 are on the display's OLED Care page under **Dimming**.
 
 A pause removes existing dimming and pauses idle, blackout, lock, unfocused and
-regional dimming on that display. Panel hours continue, and so does any
-measurement switched on in the Health pane; macOS can still sleep the display.
+regional dimming on that display. Panel hours and active measurements continue.
+macOS can still sleep the display.
 The pause follows that display through reconnects and counts time asleep.
 Quitting Candela, resetting its settings or turning off that display's
 enrollment ends it. Resuming starts a fresh idle period rather than immediately

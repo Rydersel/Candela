@@ -6,7 +6,35 @@ import Testing
 @Suite("Directed Settings navigation", .serialized)
 @MainActor
 struct SettingsOpenNavigationTests {
-  @Test func aRequestReachesTheMountedRootWithoutAnotherAppearance() async throws {
+  @Test func repeatedCheckupLinksRevealTheActionInHealthWithoutStartingARun() async throws {
+    SettingsOpener.pendingSelection = .pane(.health)
+    defer { SettingsOpener.pendingSelection = nil }
+    let fixture = Fixture()
+    defer { fixture.detach() }
+    fixture.actions.openCheckup = { Issue.record("Navigation must never start a checkup") }
+    try await fixture.expectTitle("Health")
+
+    for _ in 0..<2 {
+      let previous = fixture.actions.checkupRevealID
+      SettingsOpener.pendingSelection = .pane(.checkup)
+      try await fixture.expectCheckupReveal(after: previous)
+      #expect(fixture.window.title == "Health")
+    }
+
+    let previous = fixture.actions.checkupRevealID
+    fixture.actions.reveal(.pane(.checkup))
+    #expect(fixture.actions.checkupRevealID != previous)
+    try await fixture.expectTitle("Health")
+  }
+
+  #if DEBUG
+    @Test func legacyCheckupCaptureOpensHealth() {
+      #expect(DebugSettingsHook.destination(from: "pane:checkup", externalKeys: []) == .pane(.health))
+    }
+  #endif
+
+  @Test(arguments: [(PaneID.keyboard, "Keyboard"), (PaneID.profiles, "Profiles"), (PaneID.checkup, "Health")])
+  func aRequestReachesTheMountedRootWithoutAnotherAppearance(pane: PaneID, title: String) async throws {
     SettingsOpener.pendingSelection = nil
     defer { SettingsOpener.pendingSelection = nil }
     let fixture = Fixture()
@@ -15,17 +43,20 @@ struct SettingsOpenNavigationTests {
 
     // Publish through the same destination slot as open(at:), without
     // activating the test process or sending an application menu action.
-    SettingsOpener.pendingSelection = .pane(.keyboard)
-    try await fixture.expectTitle("Keyboard")
+    SettingsOpener.pendingSelection = .pane(pane)
+    try await fixture.expectTitle(title)
     #expect(SettingsOpener.pendingSelection == nil)
   }
 
-  @Test func anEarlyRequestIsConsumedOnceAndOrdinaryReappearanceKeepsSelection() async throws {
-    SettingsOpener.pendingSelection = .pane(.keyboard)
+  @Test(arguments: [(PaneID.keyboard, "Keyboard"), (PaneID.profiles, "Profiles"), (PaneID.checkup, "Health")])
+  func anEarlyRequestIsConsumedOnceAndOrdinaryReappearanceKeepsSelection(
+    pane: PaneID, title: String
+  ) async throws {
+    SettingsOpener.pendingSelection = .pane(pane)
     defer { SettingsOpener.pendingSelection = nil }
     let fixture = Fixture()
     defer { fixture.detach() }
-    try await fixture.expectTitle("Keyboard")
+    try await fixture.expectTitle(title)
     #expect(SettingsOpener.pendingSelection == nil)
 
     fixture.actions.reveal(.pane(.general))
@@ -34,13 +65,13 @@ struct SettingsOpenNavigationTests {
     try await fixture.expectTitle("General")
     #expect(SettingsOpener.pendingSelection == nil)
 
-    SettingsOpener.pendingSelection = .pane(.keyboard)
-    try await fixture.expectTitle("Keyboard")
+    SettingsOpener.pendingSelection = .pane(pane)
+    try await fixture.expectTitle(title)
     #expect(SettingsOpener.pendingSelection == nil)
     fixture.actions.reveal(.pane(.general))
     try await fixture.expectTitle("General")
-    SettingsOpener.pendingSelection = .pane(.keyboard)
-    try await fixture.expectTitle("Keyboard")
+    SettingsOpener.pendingSelection = .pane(pane)
+    try await fixture.expectTitle(title)
     #expect(SettingsOpener.pendingSelection == nil)
   }
 
@@ -71,6 +102,15 @@ struct SettingsOpenNavigationTests {
         try await Task.sleep(for: .milliseconds(10))
       }
       #expect(window.title == title)
+    }
+
+    func expectCheckupReveal(after previous: UUID) async throws {
+      for _ in 0..<100 {
+        host.layoutSubtreeIfNeeded()
+        if actions.checkupRevealID != previous { return }
+        try await Task.sleep(for: .milliseconds(10))
+      }
+      #expect(actions.checkupRevealID != previous)
     }
 
     func reattach() {

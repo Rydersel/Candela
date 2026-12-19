@@ -50,6 +50,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   private var isApplyingStatusItemVisibility = false
   /// Safe mode: Shift held at launch. Polled once in `init` and never re-read, so the
   /// mode cannot change mid-session.
+  private var automationServer: AutomationServer?
   let isSafeMode: Bool
 
   override init() {
@@ -66,7 +67,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     interferenceMonitor = monitor
     let model = AppModel(
       shade: shade, gamma: gamma, safeMode: safeMode,
-      recoverLegacyUpdateHandbacks: UpdateRelaunch.needsLegacyBrightnessRecovery())
+      recoverLegacyUpdateHandbacks: UpdateRelaunch.needsLegacyBrightnessRecovery(),
+      lidSleep: LidSleepController.forThisMac())
     self.model = model
     // Reporting-only handoff: built here because it needs the AppKit alert
     // island, read there because the diagnostics pane has no other way to say how
@@ -224,6 +226,16 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     statusItem = item
     updateStatusItemImage()
     trackKeepAwake()
+    if !isSafeMode {
+      do {
+        automationServer = try AutomationServer { [weak model] data, isConnected in
+          await AutomationCommands.reply(to: data, model: model, isConnected: isConnected)
+        }
+      } catch {
+        model.automationError = "Couldn’t start the local command service. Check for another copy of Candela and reopen the app."
+      }
+    }
+    model.lidSleep?.refresh(keepAwake: model.keepAwake)
 
     // A panel-open flag left true is a poller that never slows down, so the end of
     // tracking clears it as well as `menuDidClose`. AppKit posts this for every
@@ -235,7 +247,10 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
       // than in a task the next open could outrun: menu tracking starves
       // main-actor task execution, and a reopen inside that window would have its
       // fresh `menuWillOpen` flag cleared by the previous session's late hop.
-      MainActor.assumeIsolated { self?.model.surfaceVisibility.setPanelOpen(false) }
+      MainActor.assumeIsolated {
+        self?.model.surfaceVisibility.setPanelOpen(false)
+        self?.model.lidSleep?.endWatchingMenu()
+      }
     }
 
     // Panel controls that have to end this tracking session reach it through
@@ -292,7 +307,13 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     // Reconfiguration intake: synchronous registration on the main thread is
     // load-bearing, since CG delivers the callback on the registering thread's
     // run loop and only the main thread has one that lives forever.
-    model.displayManager.activate { [weak self] flags in
+    let displayConfigurator = model.displayConfigurator
+    let registered = model.displayManager.activate { [weak self] flags in
+      // Even a quick replug can reuse both the display ID and the port.
+      // Forget positional mode handles before the debounced refresh.
+      if !flags.intersection([.addFlag, .removeFlag, .enabledFlag, .disabledFlag, .mirrorFlag, .unMirrorFlag]).isEmpty {
+        displayConfigurator.invalidatePublishedTwins()
+      }
       guard !flags.contains(.beginConfigurationFlag) else { return }
       // AppKit's screen notification can lag the reset. Queue only a signal
       // here; inspect displays after the CG callback returns, even in a menu.
@@ -303,6 +324,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         }
       }
     }
+
+    if registered { displayConfigurator.startObservingPublishedTwins() }
 
     // Starts the OLED care driver loop (Safe Mode still builds the chrome
     // controller) and wires its lock and sleep/wake observers. Display membership
@@ -316,11 +339,17 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     let workspaceCenter = NSWorkspace.shared.notificationCenter
     let displayManager = model.displayManager
     for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification] {
-      sleepWakeObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: nil) { _ in
+      sleepWakeObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
         displayManager.noteSleep() // nonisolated + synchronous: safe from any queue
+        displayConfigurator.invalidatePublishedTwins()
+        Task { @MainActor in self?.model.pausePollingIfAsleep() }
       })
     }
     let gate = tapDeliveryGate
+    // Seed the actual causes before installing observers. A lock-only
+    // relaunch must not wait for a screen wake that never happened.
+    let inherited = TapRecoveryLaunch.suspension(in: ProcessInfo.processInfo.arguments)
+    for signal in inherited { _ = gate.note(signal) }
     for entry in Self.tapDeliverySignals {
       let center = entry.distributed ? DistributedNotificationCenter.default() : workspaceCenter
       let signal = entry.signal
@@ -332,19 +361,26 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
         }
       })
     }
-    // The previous process released its tap on suspension; a launch reading can
-    // miss that the screens are still asleep, so start suspended until a return.
-    if TapRecoveryLaunch.launchedSuspended(in: ProcessInfo.processInfo.arguments) {
-      tapDeliveryChanged(gate.note(.screensSlept))
+    // The person may already have returned during the relaunch gap.
+    // An ordinary watchdog restart still observes the full backoff.
+    let signalCount = gate.snapshot.signalCount
+    var reading = Self.tapDeliveryReading()
+    if !inherited.isEmpty {
+      if reading.locked == nil { reading.locked = true }
+      if reading.sessionInactive == nil { reading.sessionInactive = true }
     }
-    // Read after the observers exist, so no edge can fall between the two.
-    tapDeliveryChanged(reconcileTapDelivery())
+    let transition = gate.reconcile(reading, since: signalCount)
+    if !inherited.isEmpty, reading.activeSession, !gate.snapshot.suspended {
+      tapRecoveryReleased = true
+    }
+    tapDeliveryChanged(gate.snapshot.suspended ? .suspended : transition)
     for name in [NSWorkspace.didWakeNotification, NSWorkspace.screensDidWakeNotification] {
       sleepWakeObservers.append(workspaceCenter.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
         displayManager.noteWake()
         // The observer closure runs off-main; the coordinator is MainActor.
         Task { @MainActor in
           self?.model.keepAwake.expireIfNeeded()
+          Task { await self?.model.sessions.refresh() }
           self?.restoreCoordinator.noteWake()
           // A wire that stopped answering before the Mac slept is asked
           // again rather than staying demoted across a link the sleep rebuilt.
@@ -373,6 +409,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
       #endif
     }
 
+    settingsActions.retryMediaKeys = { [weak self] in self?.retryMediaKeys() }
     settingsActions.rearmTap = { [weak self] in
       self?.refreshTapConfig()
       // A Carbon hotkey registration is exclusive and system-wide, so an
@@ -1129,6 +1166,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   /// rebuilt poll job would adopt after the panel closed, for the same reason.
   func menuWillOpen(_ menu: NSMenu) {
     PanelMenu.beginTracking()
+    model.lidSleep?.beginWatchingMenu(keepAwake: model.keepAwake)
     model.surfaceVisibility.setPanelOpen(true)
     model.refreshNativeBrightnessForSurface()
     // Freeze the reminder before sizing, so it cannot arrive or leave while
@@ -1163,9 +1201,10 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
 
   func menuDidClose(_: NSMenu) {
     model.surfaceVisibility.setPanelOpen(false)
+    model.lidSleep?.endWatchingMenu()
     // Re-discover displays and re-read hardware once tracking has ended and
     // the run loop is back in default mode, so the next open starts fresh.
-    Task {
+    PanelMenu.closeRefresh = Task {
       await model.refresh()
       refreshTapConfig()
       updateStatusItemVisibility()
@@ -1245,6 +1284,11 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   }
 
   private func applySettingsReset() async {
+    ProfileWindows.reset()
+    model.profileApply.reset()
+    model.profiles.reset()
+    model.automation.reset()
+    await model.sessions.stopAll()
     // ---- 0. OLED care first (the mute-strand rule's ordering applied to
     //         dimming): overlays down and hour counters reset while their
     //         objects are still alive. The domain wipe never reaches them,
@@ -1591,7 +1635,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     guard transition != nil else { return }
     if tapDeliveryGate.snapshot.suspended {
       // The prober releases the tap itself, after checking for a wedge first.
-      model.noteTapDisarmed()
+      model.noteTapDisarmed(.suspended)
       startTapDeliveryReconcile()
     } else {
       // Always a fresh tap: one that survived a brief suspension can hold a ping
@@ -1657,10 +1701,15 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   }
 
   private func reconcileTapDelivery() -> TapDeliveryState.Transition? {
-    tapDeliveryGate.reconcile(TapDeliveryState.Reading(
+    let signalCount = tapDeliveryGate.snapshot.signalCount
+    return tapDeliveryGate.reconcile(Self.tapDeliveryReading(), since: signalCount)
+  }
+
+  private static func tapDeliveryReading() -> TapDeliveryState.Reading {
+    TapDeliveryState.Reading(
       session: CGSessionCopyCurrentDictionary() as? [String: Any],
       displaysAsleep: Self.onlineDisplaysAsleep()
-    ))
+    )
   }
 
   /// Empty when the list cannot be read, which the reading treats as unknown.
@@ -1672,13 +1721,36 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     return ids.prefix(Int(count)).map { CGDisplayIsAsleep($0) != 0 }
   }
 
+  /// The button can release a recovery delay, never a lock or missing
+  /// permission. Reuse the normal start path and its live trust check.
+  private func retryMediaKeys() {
+    guard model.tapPause != nil, !model.isTapPermanentlyUnavailable,
+          !model.isSafeMode, !model.isResetting else { return }
+    let signalCount = tapDeliveryGate.snapshot.signalCount
+    let reading = Self.tapDeliveryReading()
+    let transition = tapDeliveryGate.reconcile(reading, since: signalCount)
+    guard reading.activeSession, !tapDeliveryGate.snapshot.suspended else {
+      if transition == .suspended { startTapDeliveryReconcile() }
+      model.noteTapDisarmed(.suspended)
+      return
+    }
+    model.accessibility.recheckNow()
+    guard model.accessibility.isGranted, model.lastArmedTapConfig == nil else { return }
+    tapRecoveryHold?.cancel()
+    tapRecoveryHold = nil
+    tapRecoveryAwaitingWake = false
+    tapRecoveryReleased = true
+    refreshTapConfig()
+    scheduleTapRearmCheck()
+  }
+
   private func startMediaKeyTap() {
     guard let mediaKeyTap else { return }
     // Every start route stops here rather than failing and logging again.
     guard !model.isTapPermanentlyUnavailable else { return }
     if !tapRecoveryReleased {
       guard !tapRecoveryAwaitingWake else {
-        model.noteTapDisarmed()
+        model.noteTapDisarmed(.awaitingWake)
         return
       }
       let attempt = TapRecoveryLaunch.attempt(in: ProcessInfo.processInfo.arguments)
@@ -1700,20 +1772,20 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
             self.scheduleTapRearmCheck()
           }
         }
-        model.noteTapDisarmed()
+        model.noteTapDisarmed(.delayed)
         return
       case .armAtNextWake:
         log.error(
           "media-key tap held until the next wake or unlock: \(attempt) relaunches in a row never received the watchdog's ping"
         )
         tapRecoveryAwaitingWake = true
-        model.noteTapDisarmed()
+        model.noteTapDisarmed(.awaitingWake)
         return
       }
     }
     // Released while delivery is suspended; the resume transition re-arms it.
     guard !tapDeliveryGate.snapshot.suspended else {
-      model.noteTapDisarmed()
+      model.noteTapDisarmed(.suspended)
       return
     }
     // Computed once and recorded only on success: `lastArmedTapConfig` is what is
@@ -1736,7 +1808,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
       // `.info` rather than `.error`: an expected decline, and the only observable
       // that separates it from a start nobody attempted. The next edge retries.
       log.info("media-key tap not started: the Accessibility grant reads false right now")
-      model.noteTapDisarmed()
+      model.noteTapDisarmed(.failed)
       return
     }
     do {
@@ -1757,7 +1829,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
       // Transient, usually a port refused while TCC was still settling: the next
       // edge that wants keys tries again.
       log.error("media-key tap failed to start: \(error); retried on the next edge")
-      model.noteTapDisarmed()
+      model.noteTapDisarmed(.failed)
     }
   }
 
@@ -1795,15 +1867,13 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
     }
   }
 
-  /// Filled while a keep-awake assertion is held: it suppresses every OLED care
-  /// dim for the session, so a hold visible only inside the panel is one nobody
-  /// remembers taking. A refused assertion leaves `isOn` false and the glyph idle.
+  /// Show both manual and automated holds even with the menu closed.
   private func updateStatusItemImage() {
     guard let statusItem else { return }
-    let isHeld = model.keepAwake.isOn
+    let isHeld = model.keepAwake.isOn || !model.sessions.active.isEmpty
     statusItem.button?.image = NSImage(
       systemSymbolName: isHeld ? "sun.max.fill" : "sun.max",
-      accessibilityDescription: isHeld ? "Candela, keeping the display awake" : "Candela")
+      accessibilityDescription: isHeld ? "Candela, keeping the Mac awake" : "Candela")
   }
 
   /// `withObservationTracking` fires once, before the write lands, so the value
@@ -1811,6 +1881,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   private func trackKeepAwake() {
     withObservationTracking {
       _ = model.keepAwake.isOn
+      _ = model.sessions.active
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }

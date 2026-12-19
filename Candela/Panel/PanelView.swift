@@ -45,6 +45,26 @@ struct PanelView: View {
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
+    VStack(spacing: 0) {
+      if expandedSection?.section == .profiles {
+        ProfileList(maximumHeight: maximumHeight, visible: hasEntered) { expandedSection = nil }
+      } else {
+        controls
+      }
+    }
+    .frame(width: 280)
+    .opacity(hasEntered ? 1 : 0)
+    .offset(y: hasEntered ? 0 : -6)
+    .onAppear {
+      withAnimation(Motion.entrance(reduceMotion: reduceMotion)) { hasEntered = true }
+    }
+    .onDisappear {
+      if changeDisclosure == nil { localDisclosure = nil }
+      hasEntered = false
+    }
+  }
+
+  private var controls: some View {
     // Prefs are plain UserDefaults, not observable. Touching prefsRevision is
     // what re-renders the panel after a pane writes a panel-visible pref.
     let _ = model.prefsRevision
@@ -179,7 +199,7 @@ struct PanelView: View {
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 12)
-    PanelLayout(maximumHeight: maximumHeight) {
+    return PanelLayout(maximumHeight: maximumHeight) {
       // Same predicate as the Keyboard pane's warning row, never a bare
       // `!isGranted`: an all-custom-shortcut rig needs no grant.
       if model.accessibility.isWarningWarranted {
@@ -197,10 +217,14 @@ struct PanelView: View {
       // Keep the same hierarchy when a disclosure crosses the height limit.
       // The scroll view's ideal height still fits short lists to their content.
       ScrollView(.vertical) {
-        displayRows
-          // A transient overflow while a disclosure settles must not reserve
-          // a legacy scroll bar's width and shift the brightness knobs.
-          .background(OverlayScrollers())
+        VStack(spacing: 0) {
+          ProfileEntry(visible: hasEntered) { expandedSection = PanelDisclosureID(0, .profiles) }
+          Divider()
+          displayRows
+        }
+        // A transient overflow while a disclosure settles must not reserve
+        // a legacy scroll bar's width and shift the brightness knobs.
+        .background(OverlayScrollers())
       }
       .layoutValue(key: PanelDisplayViewport.self, value: true)
       .scrollBounceBehavior(.basedOnSize)
@@ -210,21 +234,18 @@ struct PanelView: View {
           .fixedSize(horizontal: false, vertical: true)
         Divider()
       }
+      if !model.sessions.active.isEmpty {
+        let count = model.sessions.active.count
+        FooterPillButton(systemImage: "terminal", title: count == 1
+          ? "1 active session…" : "\(count) active sessions…") {
+          SettingsOpener.open(at: .pane(.automation))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .frame(height: 32)
+        Divider()
+      }
       footer
-    }
-    .frame(width: 280)
-    // The offset draws outside layout, so the entrance reflows nothing; the
-    // menu window clips the first frames.
-    .opacity(hasEntered ? 1 : 0)
-    .offset(y: hasEntered ? 0 : -6)
-    .onAppear {
-      withAnimation(Motion.entrance(reduceMotion: reduceMotion)) { hasEntered = true }
-    }
-    // The menu can close without a mouse-exit event and drops the view
-    // hierarchy, so hasEntered re-arms here for the next open.
-    .onDisappear {
-      if changeDisclosure == nil { localDisclosure = nil }
-      hasEntered = false
     }
   }
 
@@ -452,9 +473,16 @@ struct PanelView: View {
   private var keepAwakeRow: some View {
     let disclosure = PanelDisclosureID(0, .keepAwake)
     let expanded = expandedSection == disclosure
-    let title = Self.keepAwakeTitle(expiresAt: model.keepAwake.expiresAt)
-    let status = model.keepAwake.expiresAt.map { "Awake until \(CompactEndTimeText.string($0))" }
-      ?? (model.keepAwake.isOn ? "Until turned off" : "Off")
+    let isOn = model.isKeepAwakeOn
+    let lidActive = model.lidSleep?.isOn == true
+    let end = model.keepAwakeEndTime
+    let title = Self.keepAwakeTitle(expiresAt: end)
+    let restoring = model.lidSleep?.isRestoring == true
+    let status = restoring ? "Restoring Mac sleep"
+      : end.map { "Awake until \(CompactEndTimeText.string($0))" } ?? (isOn ? "Until turned off" : "Off")
+    let selected = lidActive && awakeDuration.seconds == nil ? LidSleepController.defaultDuration : awakeDuration
+    let stops = KeepAwakeDuration.allCases.count - (lidActive ? 1 : 0)
+    let busy = model.lidSleep?.isBusy == true
     return VStack(alignment: .leading, spacing: 4) {
       HStack(spacing: 0) {
         Button {
@@ -477,19 +505,34 @@ struct PanelView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Keep display awake options")
-        .accessibilityValue(Text(verbatim: Self.disclosureValue(status, expanded: expanded)))
+        .accessibilityValue(Text(verbatim: Self.disclosureValue(
+          lidActive && !restoring ? "\(status), includes lid closed" : status, expanded: expanded)))
         Spacer(minLength: 8)
+        if lidActive {
+          Image(systemName: "laptopcomputer")
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+            .padding(.trailing, 8)
+            .help("Keep Awake includes lid closed")
+            .accessibilityHidden(true)
+        }
         Toggle("", isOn: Binding(
-          get: { model.keepAwake.isOn },
+          get: { isOn },
           set: { on in
-            awakeIsCustom = false
-            if on { awakeDuration.apply(to: model.keepAwake) }
-            else { model.keepAwake.setOn(false) }
+            if on {
+              applyAwakeDuration(selected)
+            } else if let lidSleep = model.lidSleep {
+              lidSleep.endKeepAwake(model.keepAwake, completion: {})
+            } else {
+              model.keepAwake.setOn(false)
+            }
           }))
         .labelsHidden()
         .toggleStyle(.switch)
         .controlSize(.mini)
+        .id(isOn)
         .accessibilityLabel("Keep display awake")
+        .disabled(busy)
       }
       if expanded {
         VStack(alignment: .leading, spacing: 6) {
@@ -497,25 +540,26 @@ struct PanelView: View {
             Text("Duration").foregroundStyle(.secondary)
             Spacer()
             Text(verbatim: Self.awakeDurationLabel(
-              awakeDuration, isCustom: awakeIsCustom, isOn: model.keepAwake.isOn))
+              selected, isCustom: awakeIsCustom, isOn: isOn))
               .monospacedDigit()
           }
           .font(.system(size: 11))
           SelectionSlider(value: Binding(
-            get: { Double(awakeDuration.rawValue) },
+            get: { Double(selected.rawValue) },
             set: { value in
-              if let duration = Self.chooseAwakeDuration(value, keepAwake: model.keepAwake) {
-                awakeDuration = duration
-                awakeIsCustom = false
+              if let duration = KeepAwakeDuration(rawValue: Int(value.rounded())) {
+                applyAwakeDuration(duration)
               }
-            }), stopCount: KeepAwakeDuration.allCases.count,
+            }), stopCount: stops,
             accessibilityLabel: "Keep awake duration",
-            valueDescription: Self.keepAwakeStopTitle)
+            valueDescription: Self.keepAwakeStopTitle, isContinuous: !lidActive)
             .frame(height: 18)
+            .disabled(busy)
           HStack {
             Text("15 min")
             Spacer()
-            Image(systemName: "infinity")
+            if lidActive { Text("8 hr") }
+            else { Image(systemName: "infinity") }
           }
           .font(.system(size: 10))
           .foregroundStyle(.secondary)
@@ -529,6 +573,14 @@ struct PanelView: View {
           .foregroundStyle(.secondary)
           .frame(minHeight: 24, alignment: .leading)
           .accessibilityLabel("Keep display awake, Custom End Time…")
+          .disabled(busy)
+          if let lidSleep = model.lidSleep {
+            Divider().padding(.bottom, 3)
+            LidSleepRow(controller: lidSleep) { included in
+              lidSleep.setIncluded(included, keepAwake: model.keepAwake, duration: selected,
+                                   closeForSetup: PanelMenu.endTracking)
+            }
+          }
         }
         .padding(.top, 8)
         .padding(.bottom, 4)
@@ -538,6 +590,22 @@ struct PanelView: View {
     .padding(.horizontal, 14)
     .padding(.vertical, 8)
     .onAppear { synchronizeAwakeDuration() }
+    .onChange(of: end) { _, _ in synchronizeAwakeDuration() }
+  }
+
+  private func applyAwakeDuration(_ duration: KeepAwakeDuration) {
+    if let lidSleep = model.lidSleep, lidSleep.isOn {
+      guard let seconds = duration.seconds else { return }
+      let deadline = Date().addingTimeInterval(seconds)
+      lidSleep.start(until: deadline, keepAwake: model.keepAwake) { error in
+        guard error == nil else { return }
+        awakeDuration = duration
+        awakeIsCustom = false
+      }
+    } else if let duration = Self.chooseAwakeDuration(Double(duration.rawValue), keepAwake: model.keepAwake) {
+      awakeDuration = duration
+      awakeIsCustom = false
+    }
   }
 
   static let keepAwakeFontSize: CGFloat = 12
@@ -621,7 +689,7 @@ struct PanelView: View {
 /// The menu host can still propose its old height on the first disclosure
 /// frame. Measure against the screen budget, not that stale proposal, so the
 /// display viewport and controls above the disclosure keep their positions.
-private struct PanelLayout: Layout {
+struct PanelLayout: Layout {
   var maximumHeight: CGFloat?
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -653,7 +721,7 @@ private struct PanelLayout: Layout {
   }
 }
 
-private struct PanelDisplayViewport: LayoutValueKey {
+struct PanelDisplayViewport: LayoutValueKey {
   static let defaultValue = false
 }
 
@@ -665,12 +733,23 @@ private struct PanelDisplayViewport: LayoutValueKey {
 @MainActor
 enum PanelMenu {
   static weak var menu: NSMenu?
+  static var closeRefresh: Task<Void, Never>?
   private static var isClosing = false
   private static weak var sizingWindow: NSWindow?
   private static var verticalInsets: CGFloat = 0
   private static var disclosureFrame: NSRect?
 
+  nonisolated static func performDuringTracking(_ action: @escaping @MainActor @Sendable () -> Void) {
+    // Deliver the helper's reply even while AppKit is tracking the open menu.
+    let runLoop = CFRunLoopGetMain()
+    CFRunLoopPerformBlock(runLoop, [RunLoop.Mode.common.rawValue, RunLoop.Mode.eventTracking.rawValue] as CFArray) {
+      MainActor.assumeIsolated { action() }
+    }
+    CFRunLoopWakeUp(runLoop)
+  }
+
   static func beginTracking() {
+    closeRefresh = nil
     isClosing = false
     sizingWindow = nil
     disclosureFrame = nil
@@ -767,7 +846,7 @@ extension PanelView {
   }
 
   static let careActionsCaption =
-    "Hours and any Health measurement continue; macOS can still sleep the display."
+    "Hours and active measurements continue. macOS can still sleep the display."
 
   private func carePauseActions(for state: AppModel.DisplayState, name: String) -> some View {
     let key = state.display.persistenceKey

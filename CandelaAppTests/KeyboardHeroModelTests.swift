@@ -88,6 +88,9 @@ struct KeyboardHeroModelTests {
     // Missing grant is the warning section's voice, never this line's.
     #expect(
       !KeyboardHeroModel.showsAccessibilityLine(granted: false, brightnessMode: .media, volumeMode: .media))
+    #expect(
+      !KeyboardHeroModel.showsAccessibilityLine(
+        granted: true, brightnessMode: .media, volumeMode: .both, paused: true))
   }
 
   // MARK: - Chevron previews

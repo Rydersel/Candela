@@ -20,6 +20,7 @@ struct CheckupRestoreNotice: Equatable {
 /// and the target builds with `SWIFT_STRICT_CONCURRENCY: complete`.
 @MainActor @Observable
 final class SettingsActions {
+  @ObservationIgnored var retryMediaKeys: () -> Void = {}
   @ObservationIgnored var rearmTap: () -> Void = {}
   @ObservationIgnored var updateStatusItem: () -> Void = {}
   @ObservationIgnored var recheckPermissions: () -> Void = {}
@@ -38,25 +39,15 @@ final class SettingsActions {
   /// no-op so a view rendered outside the shell navigates nowhere rather than
   /// crashing.
   @ObservationIgnored var reveal: (SettingsDestination) -> Void = { _ in }
-  /// One-shot handoff for the cross-links that promise a display: set
-  /// just before `reveal(.pane(.health))`, adopted by the Health pane's
-  /// switcher on appearance, cleared on adoption. Nil keeps the pane's scope.
-  ///
-  /// Not folded into `reveal`'s argument: `.pane(.health)` names a pane, not a
-  /// display, and the scope belongs to the link. Without it the Health row
-  /// lands on whichever external sorts first and every write below the switcher
-  /// names the wrong monitor while the row promised "this display".
-  ///
-  /// `@ObservationIgnored` on purpose. Nothing observes it: the only writer is
-  /// another pane's cross-link, so Health is never on screen when it is set and
-  /// a fresh appearance always reads it.
-  @ObservationIgnored var pendingHealthScope: String?
+  /// A Checkup link or ⌘5 returns an already open Health page to the top.
+  /// Only the page's Run button invokes `openCheckup`.
+  var checkupRevealID = UUID()
   /// A checkup ended early and left its display off the mode it started in.
   /// Published here, not on the run's flow model: both early-exit routes close
   /// the run's window before the restore answers, and this object outlives it.
   ///
-  /// Observed, unlike `pendingHealthScope`: the settings window can already be
-  /// open behind the run, so the pane has to redraw when this lands.
+  /// The settings window can already be open behind the run, so the pane has
+  /// to redraw when this lands.
   var checkupRestoreFailure: CheckupRestoreNotice?
   /// Which run the standing notice belongs to. A restore answers after its own
   /// window has gone, so an earlier run's answer can arrive during a later one.

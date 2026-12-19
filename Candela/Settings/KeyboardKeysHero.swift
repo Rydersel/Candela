@@ -47,9 +47,9 @@ enum KeyboardHeroModel {
   /// goes through the tap it names. Stays nil while the pane's warning section
   /// is warranted, so the two never say the same thing twice.
   static func showsAccessibilityLine(
-    granted: Bool, brightnessMode: KeyMode, volumeMode: KeyMode
+    granted: Bool, brightnessMode: KeyMode, volumeMode: KeyMode, paused: Bool = false
   ) -> Bool {
-    granted && KeyModePolicy.requiresAccessibility(brightness: brightnessMode, volume: volumeMode)
+    granted && !paused && KeyModePolicy.requiresAccessibility(brightness: brightnessMode, volume: volumeMode)
   }
 
   // MARK: - Chevron previews
@@ -133,6 +133,7 @@ struct KeyboardKeysHero: View {
   let volumeTarget: MultiKeyboardVolume
   let alternateAccepted: Bool
   let accessibilityGranted: Bool
+  let mediaKeysPaused: Bool
 
   @Environment(\.settingsAccent) private var lighting
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -171,7 +172,8 @@ struct KeyboardKeysHero: View {
       .animation(relight, value: alternateAccepted)
 
       if KeyboardHeroModel.showsAccessibilityLine(
-        granted: accessibilityGranted, brightnessMode: brightnessMode, volumeMode: volumeMode
+        granted: accessibilityGranted, brightnessMode: brightnessMode, volumeMode: volumeMode,
+        paused: mediaKeysPaused
       ) {
         HStack(spacing: 7) {
           // Decoration beside the words, never instead of them.

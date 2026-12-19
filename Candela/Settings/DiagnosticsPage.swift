@@ -73,6 +73,8 @@ struct DiagnosticsPage: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
+      MediaKeyRecoveryNotice()
+
       SettingsCardSection(title: "This Display") {
         thisDisplayRows
       }

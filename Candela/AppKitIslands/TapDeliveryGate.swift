@@ -25,6 +25,9 @@ struct TapDeliveryState: Sendable, Equatable {
     var locked: Bool?
     var sessionInactive: Bool?
 
+    /// A missing or malformed session must never authorize a manual retry.
+    var activeSession: Bool { locked == false && sessionInactive == false }
+
     /// `session` is `CGSessionCopyCurrentDictionary`, nil when unreadable.
     /// `displaysAsleep` is `CGDisplayIsAsleep` per online display [MEASURED
     /// 2026-12-15: all three physical displays read asleep during OS display
@@ -33,7 +36,11 @@ struct TapDeliveryState: Sendable, Equatable {
     init(session: [String: Any]?, displaysAsleep: [Bool]) {
       if let session {
         // [MEASURED 2026-12-15] The key is present only while locked.
-        locked = session["CGSSessionScreenIsLocked"] as? Bool ?? false
+        if let value = session["CGSSessionScreenIsLocked"] {
+          locked = value as? Bool
+        } else if session["kCGSSessionOnConsoleKey"] as? Bool == true {
+          locked = false
+        }
         sessionInactive = (session["kCGSSessionOnConsoleKey"] as? Bool).map { !$0 }
       }
       if !displaysAsleep.isEmpty {
@@ -64,6 +71,7 @@ struct TapDeliveryState: Sendable, Equatable {
   private(set) var locked: Bool
   private(set) var sessionInactive: Bool
   private(set) var resumedAt: Date?
+  private(set) var signalCount: UInt64 = 0
 
   init(screensAsleep: Bool = false, locked: Bool = false, sessionInactive: Bool = false) {
     self.screensAsleep = screensAsleep
@@ -81,6 +89,7 @@ struct TapDeliveryState: Sendable, Equatable {
 
   @discardableResult
   mutating func note(_ signal: Signal, at now: Date) -> Transition? {
+    signalCount &+= 1
     var next = (screensAsleep, locked, sessionInactive)
     switch signal {
     case .screensSlept: next.0 = true
@@ -137,8 +146,14 @@ final class TapDeliveryGate: Sendable {
     log(state.withLock { $0.note(signal, at: now) }, cause: String(describing: signal))
   }
 
-  func reconcile(_ reading: TapDeliveryState.Reading, at now: Date = Date()) -> TapDeliveryState.Transition? {
-    log(state.withLock { $0.reconcile(reading, at: now) }, cause: "reconcile")
+  /// A lock or sleep notification arriving during a system query wins
+  /// over the older sample. Never hold the watchdog lock across that query.
+  func reconcile(_ reading: TapDeliveryState.Reading, since signalCount: UInt64,
+                 at now: Date = Date()) -> TapDeliveryState.Transition? {
+    log(state.withLock {
+      guard $0.signalCount == signalCount else { return nil }
+      return $0.reconcile(reading, at: now)
+    }, cause: "reconcile")
   }
 
   private func log(_ transition: TapDeliveryState.Transition?, cause: String) -> TapDeliveryState.Transition? {

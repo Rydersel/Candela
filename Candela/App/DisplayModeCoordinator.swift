@@ -221,6 +221,9 @@ final class DisplayModeCoordinator {
     /// no synthesis failure is one: `.unwindIncomplete` reported as
     /// "CoreGraphics error 0" would name a source it never came from.
     var synthesisFailure: SynthesisFailure?
+    /// An ordinary preview keeps the same request across countdown ticks and
+    /// recovery checks. Even an identical new pick needs its own answer.
+    var requestID: String?
   }
 
   /// What to do with a synthesis failure already on screen when the coordinator
@@ -270,6 +273,105 @@ final class DisplayModeCoordinator {
       case failed(DisplayConfigError)
       case blocked(by: ReconfigurationClaimant)
     }
+  }
+
+  struct PreviewStatus {
+    let displayID: CGDirectDisplayID
+    let id: String
+    let mode: DisplayMode
+    var state: String
+    var reason: String?
+    var changedAt: Date
+    var requiresExactProfileMode = false
+  }
+
+  // Diagnostics outlive both the preview and its dismissible banner. The
+  // hardware key keeps this record on the same panel across a replug.
+  struct ResolutionProblem {
+    let date = Date()
+    let source: String
+    let commit: DisplayConfigError.UnhonouredCommit
+    let previewID: String?
+    let reportedRevealed: Bool
+    var recheck: ModePreviewSession.RecoveryCheck?
+    var ending: String
+
+    var description: String {
+      func geometry(_ mode: DisplayMode, revealed: Bool? = nil) -> String {
+        let source = revealed.map { $0 ? ", revealed" : ", published" } ?? ""
+        return "\(mode.logicalWidth) × \(mode.logicalHeight), framebuffer \(mode.pixelWidth) × \(mode.pixelHeight), "
+          + "\(DisplayModeCopy.refresh(mode.refreshHz)), \(mode.isHiDPI ? "HiDPI" : "1×")\(source)"
+      }
+      let check = commit.scanoutTiming.map { "scan-out timing check, driven \($0.diagnosticDescription)" }
+        ?? "framebuffer readback"
+      let requested = geometry(commit.requested, revealed: commit.requested.isRevealed)
+      let reported = commit.achieved.map { geometry($0, revealed: reportedRevealed) } ?? "nothing readable"
+      var result = "\(date.formatted(.iso8601)) · \(source) · \(check) · requested \(requested) · reported \(reported)"
+      if let recheck {
+        let reading = recheck.achieved.map { geometry($0) } ?? "nothing readable"
+        result += " · recheck \(recheck.number) reported \(reading)"
+        if let timing = recheck.timing { result += ", driven \(timing.diagnosticDescription)" }
+        result += recheck.verified ? ", verified" : ", unverified"
+      }
+      return result + " · \(ending)"
+    }
+  }
+
+  private var problems: [String: ResolutionProblem] = [:]
+  private var statuses: [String: PreviewStatus] = [:]
+  @ObservationIgnored private var currentRequest: (key: String, id: String)?
+  @ObservationIgnored private var profileRequest: (id: String, changes: AsyncStream<Void>.Continuation)?
+
+  func previewStatus(for displayID: CGDirectDisplayID) -> PreviewStatus? {
+    guard !statuses.isEmpty, let key = identity(for: displayID)?.key else { return nil }
+    guard let status = statuses[key], status.displayID == displayID else { return nil }
+    return status
+  }
+
+  func resolutionProblem(for displayID: CGDirectDisplayID) -> ResolutionProblem? {
+    guard !problems.isEmpty, let key = identity(for: displayID)?.key else { return nil }
+    return problems[key]
+  }
+
+  private func transition(_ request: (key: String, id: String)?, to state: String, reason: String? = nil) {
+    guard let request, var status = statuses[request.key], status.id == request.id else { return }
+    status.state = state
+    status.reason = reason
+    status.changedAt = Date()
+    statuses[request.key] = status
+  }
+
+  private func recordProblem(_ commit: DisplayConfigError.UnhonouredCommit, key: String,
+                             source: String, previewID: String? = nil) {
+    // CGDisplayCopyDisplayMode returns a raw mode even for a revealed row.
+    // Resolve its provenance while this display's catalog is still available,
+    // without replacing the measured geometry or enumerating during recovery.
+    let revealed = commit.achieved.map { reading in
+      func matches(_ row: DisplayMode) -> Bool {
+        row.isRevealed && row.ioModeID == reading.ioModeID && row.descriptor == reading.descriptor
+      }
+      return reading.isRevealed || matches(commit.requested) || catalogs.values.contains {
+        $0.display.identity.key == key && $0.all.contains(where: matches)
+      }
+    } ?? false
+    problems[key] = ResolutionProblem(source: source, commit: commit, previewID: previewID,
+      reportedRevealed: revealed,
+      ending: commit.fallbackRestored ? "restored automatically" : "still outstanding")
+  }
+
+  private func recordRecheck() async {
+    guard let request = currentRequest, problems[request.key]?.previewID == request.id,
+          let check = await session.latestRecoveryCheck else { return }
+    problems[request.key]?.recheck = check
+  }
+
+  private func finishRequest(_ state: String, ending: String, reason: String? = nil) {
+    guard let request = currentRequest else { return }
+    transition(request, to: state, reason: reason)
+    if problems[request.key]?.previewID == request.id {
+      problems[request.key]?.ending = ending
+    }
+    currentRequest = nil
   }
 
   private(set) var catalogs: [CGDirectDisplayID: Catalog] = [:]
@@ -385,7 +487,8 @@ final class DisplayModeCoordinator {
   /// entry answers `.floatingPanel`, the safe default, since the floating window
   /// shows on the display that changed.
   @ObservationIgnored private var surfaces: [CGDirectDisplayID: PreviewSurface] = [:]
-  @ObservationIgnored private let countdown = PreviewCountdownDriver()
+  @ObservationIgnored private let countdown: PreviewCountdownDriver
+  @ObservationIgnored private var countdownGeneration: UInt64 = 0
   @ObservationIgnored private let queue = PreviewQueue()
   /// Displays anything has asked about. `handleDisplaysChanged` re-enumerates
   /// these rather than only the cached ones, so a display that departs and returns
@@ -435,11 +538,13 @@ final class DisplayModeCoordinator {
     gate: DisplayReconfigurationGate,
     configurator: any DisplayConfiguring = CoreGraphicsDisplayConfigurator(),
     persistence: ModePersistence = ModePersistence(),
-    notificationCenter: NotificationCenter = .default
+    notificationCenter: NotificationCenter = .default,
+    countdownInterval: Duration = .seconds(1)
   ) {
     self.gate = gate
     self.configurator = configurator
     self.persistence = persistence
+    countdown = PreviewCountdownDriver(interval: countdownInterval)
     session = ModePreviewSession(configurator: configurator)
     // Observed here rather than in a pane: a display can depart while its pane
     // is being dismissed for that very reason, and an outstanding preview on a
@@ -493,6 +598,35 @@ final class DisplayModeCoordinator {
     catalogs[displayID]?.current ?? configurator.currentMode(for: displayID)
   }
 
+  struct LiveReading {
+    let mode: DisplayMode?
+    let preview: PreviewStatus?
+  }
+
+  /// A command can arrive after a rollback or replug but before the catalog
+  /// refresh. Share one topology check across the command and read each mode live.
+  func liveReadings(for ids: [CGDirectDisplayID]) -> [CGDirectDisplayID: LiveReading] {
+    guard !ids.isEmpty else { return [:] }
+    let needsIdentity = !statuses.isEmpty || ids.contains { catalogs[$0] != nil }
+    let online = needsIdentity ? configurator.displays() : []
+    var readings: [CGDirectDisplayID: LiveReading] = [:]
+    for id in ids {
+      let display = online.first { $0.id == id }
+      let catalog = catalogs[id]
+      let mode: DisplayMode?
+      if let size = synthesis?.engagedSize(displayID: id),
+         catalog == nil || display?.identity == catalog?.display.identity {
+        mode = synthesizedPreviewRow(size, on: id)
+      } else {
+        let hint = display == catalog?.display ? catalog?.current : nil
+        mode = configurator.currentMode(for: id, reusing: hint)
+      }
+      let status = display.flatMap { statuses[$0.identity.key] }
+      readings[id] = LiveReading(mode: mode, preview: status?.displayID == id ? status : nil)
+    }
+    return readings
+  }
+
   /// Re-enumerates one display. Called when a pane appears, when the screen
   /// configuration changes, and after any mode this app applies, never on a
   /// timer.
@@ -500,7 +634,7 @@ final class DisplayModeCoordinator {
     observed.insert(displayID)
     guard let display = configurator.displays().first(where: { $0.id == displayID }) else {
       catalogs[displayID] = nil
-      dropPreviewOnDepartedDisplay()
+      reconcilePreviewAfterDisplayChange(observedLive: [])
       return
     }
     // One enumeration for the whole pass: each separate configurator call
@@ -682,11 +816,11 @@ final class DisplayModeCoordinator {
     // on a page that has just disappeared, and its surface is a floating window
     // AppKit would relocate onto another screen. The preview path self-heals here
     // and this one cannot, since a failure has no countdown re-presenting it and
-    // `dropPreviewOnDepartedDisplay` returns early when nothing is outstanding.
+    // `reconcilePreviewAfterDisplayChange` returns early when nothing is outstanding.
     if let failure = startFailure, !live.contains(failure.displayID) {
       dismissStartFailure()
     }
-    dropPreviewOnDepartedDisplay()
+    reconcilePreviewAfterDisplayChange(observedLive: observedLive)
     dropSynthesisOnDepartedDisplay(live: live)
   }
 
@@ -800,7 +934,7 @@ final class DisplayModeCoordinator {
       return
     }
     // Asked of the session rather than of `preview`, for
-    // `dropPreviewOnDepartedDisplay`'s reason: the derived copy is nil for several
+    // `reconcilePreviewAfterDisplayChange`'s reason: the derived copy is nil for several
     // awaits after `begin()` succeeds, and reapplying over a live preview would
     // strand it, so the countdown would "revert" to a mode the display had left.
     let modePreview = await session.previewedMode
@@ -935,6 +1069,7 @@ final class DisplayModeCoordinator {
             if recovering {
               stopCountdown()
               surfaces[display.id] = .floatingPanel
+              currentRequest = (identity.key, UUID().uuidString)
               await adopt(.set(configError))
               startCountdown()
             }
@@ -942,6 +1077,10 @@ final class DisplayModeCoordinator {
             // rollback left it, with only the notice. Nothing is queued: a
             // recovery that armed later would race the pick that ended the preview.
           }
+        }
+        if let commit = configError.unhonouredCommit {
+          recordProblem(commit, key: identity.key, source: "saved resolution",
+                        previewID: recovering ? currentRequest?.id : nil)
         }
         notice = .failed(configError)
       }
@@ -1035,7 +1174,7 @@ final class DisplayModeCoordinator {
   /// already on screen.
   ///
   /// Queued, and it asks the SESSION whether that display is mid-preview, for
-  /// `dropPreviewOnDepartedDisplay`'s reason: `preview` is nil for several awaits
+  /// `reconcilePreviewAfterDisplayChange`'s reason: `preview` is nil for several awaits
   /// after a `begin()` succeeds, so the main-actor copy would answer "nothing
   /// outstanding" during exactly the window a pin must not be taken in. A mode
   /// still under a countdown is one the user has not accepted.
@@ -1103,6 +1242,78 @@ final class DisplayModeCoordinator {
 
   // MARK: - Preview
 
+  private func profileDisplayMatches(_ displayID: CGDirectDisplayID, key: String) -> Bool {
+    let matches = configurator.displays().filter { $0.identity.key == key }
+    return matches.count == 1 && matches[0].id == displayID && !matches[0].isInMirrorSet
+  }
+
+  /// A command returns immediately. Keep must check the same exact
+  /// resolution and rate as a profile started from the menu.
+  func requestProfilePreview(_ mode: DisplayMode, on displayID: CGDirectDisplayID,
+                             allowed: @escaping @MainActor () -> Bool) throws {
+    guard profileRequest == nil, !isApplying, preview == nil, confirmation != nil, !mode.isSynthesized,
+          let key = identity(for: displayID)?.key, profileDisplayMatches(displayID, key: key), allowed() else {
+      throw AutomationError("unavailable", "This resolution can’t be previewed right now.")
+    }
+    enqueueSelection(mode, on: displayID, from: .panel, surface: .floatingPanel,
+                     request: (key, UUID().uuidString), isProfile: true, automationAllowed: allowed)
+  }
+
+  /// Suspend the caller outside the serial queue so the panel, countdown and
+  /// disconnect handlers can all answer. Only this request's explicit Keep
+  /// can advance the rest of a profile.
+  func previewForProfile(
+    _ mode: DisplayMode, on displayID: CGDirectDisplayID, allowed: @escaping @MainActor () -> Bool
+  ) async throws {
+    try Task.checkCancellation()
+    guard profileRequest == nil, !isApplying, preview == nil, confirmation != nil,
+          !mode.isSynthesized, synthesis?.isEngaged(displayID: displayID) != true,
+          let display = configurator.displays().first(where: { $0.id == displayID }), !display.isInMirrorSet,
+          let previous = configurator.achievedMode(for: displayID),
+          !ProfileMode.matches(previous.descriptor, mode.descriptor), allowed() else {
+      throw AutomationError("unavailable", "This resolution can’t be previewed right now.")
+    }
+    let key = display.identity.key
+    let id = UUID().uuidString
+    let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    profileRequest = (id, changes.continuation)
+    defer {
+      if profileRequest?.id == id { profileRequest = nil }
+      changes.continuation.finish()
+    }
+    enqueueSelection(mode, on: displayID, from: .panel, surface: .floatingPanel, request: (key, id), isProfile: true) { [weak self] in
+      guard let self, profileRequest?.id == id, statuses[key]?.id == id, confirmation != nil,
+            profileDisplayMatches(displayID, key: key),
+            let current = configurator.achievedMode(for: displayID) else { return false }
+      return ProfileMode.matches(previous.descriptor, current.descriptor) && allowed()
+    }
+    for await _ in changes.stream {
+      if Task.isCancelled { break }
+      guard let status = statuses[key], status.id == id else {
+        throw AutomationError("display_changed", "Another resolution change replaced this preview.")
+      }
+      // A late framebuffer can still verify while the recovery countdown
+      // runs. A failed expiry leaves a manual recovery panel, never a waiter.
+      if status.state == "requested" || (currentRequest?.id == id && preview?.isCountingDown == true) { continue }
+      guard status.state == "kept" else {
+        throw AutomationError("preview_not_kept", status.reason ?? "The resolution change was not kept.")
+      }
+      guard !isApplying, preview == nil, profileDisplayMatches(displayID, key: key),
+            let achieved = configurator.achievedMode(for: displayID),
+            ProfileMode.matches(mode.descriptor, achieved.descriptor) else {
+        throw AutomationError("display_changed", "The display didn’t confirm the saved resolution and refresh rate.")
+      }
+      return
+    }
+    // AsyncStream ends on task cancellation. Invalidate any queued start
+    // immediately and never revert a replacement preview on the same screen.
+    profileRequest = nil
+    await queue.enqueueReturning {
+      if self.currentRequest?.id == id { _ = await self.endOutstandingModePreview() }
+    }
+    throw CancellationError()
+  }
+
   /// Applies `mode` as a preview and starts the countdown.
   ///
   /// Only ever from an explicit choice naming THIS display: `begin()` on a display
@@ -1121,12 +1332,28 @@ final class DisplayModeCoordinator {
   /// `.floatingPanel`.
   func select(
     _ mode: DisplayMode, on displayID: CGDirectDisplayID,
-    from origin: PreviewOrigin, surface: PreviewSurface
+    from origin: PreviewOrigin, surface: PreviewSurface,
+    automationAllowed: (@MainActor () -> Bool)? = nil
+  ) {
+    let request = identity(for: displayID).map { ($0.key, UUID().uuidString) }
+    enqueueSelection(mode, on: displayID, from: origin, surface: surface,
+                     request: request, automationAllowed: automationAllowed)
+  }
+
+  private func enqueueSelection(
+    _ mode: DisplayMode, on displayID: CGDirectDisplayID,
+    from origin: PreviewOrigin, surface: PreviewSurface,
+    request: (key: String, id: String)?, isProfile: Bool = false, automationAllowed: (@MainActor () -> Bool)?
   ) {
     // Raised HERE, synchronously, not inside the queued operation: the banner's
     // buttons have to be disabled by the time the reconfiguration starts, so
     // nobody can confirm a mode they are not reading. Retain each request so
     // busy feedback names the active operation across the entire queue.
+    if let request, !mode.isSynthesized {
+      statuses[request.key] = PreviewStatus(
+        displayID: displayID, id: request.id, mode: mode, state: "requested", changedAt: Date(),
+        requiresExactProfileMode: isProfile)
+    }
     pendingSelections.append(ApplyingSelection(mode: mode, displayID: displayID))
     queue.enqueue {
       // Routed on PROVENANCE: a synthesized row's sentinel mode ID denotes
@@ -1136,9 +1363,15 @@ final class DisplayModeCoordinator {
       if mode.isSynthesized {
         await self.performSynthesisSelect(mode, on: displayID, from: origin, surface: surface)
       } else {
-        await self.performSelect(mode, on: displayID, from: origin, surface: surface)
+        await self.performSelect(mode, on: displayID, from: origin, surface: surface,
+                                 request: request, automationAllowed: automationAllowed)
       }
       self.pendingSelections.removeFirst()
+      // A successful start has a countdown. Only a refused start or a
+      // superseding selection needs to wake the waiting profile here.
+      if let profile = self.profileRequest, profile.id != self.currentRequest?.id {
+        profile.changes.yield()
+      }
     }
   }
 
@@ -1153,11 +1386,12 @@ final class DisplayModeCoordinator {
   /// to end the menu's tracking session.
   func selectFromList(
     _ mode: DisplayMode, on displayID: CGDirectDisplayID,
-    from origin: PreviewOrigin, surface: PreviewSurface, currentModeID: Int32?
+    from origin: PreviewOrigin, surface: PreviewSurface, currentModeID: Int32?,
+    automationAllowed: (@MainActor () -> Bool)? = nil
   ) {
     // The view may not have redrawn its disabled state before a repeat click.
     guard !isApplying, mode.ioModeID != currentModeID else { return }
-    select(mode, on: displayID, from: origin, surface: surface)
+    select(mode, on: displayID, from: origin, surface: surface, automationAllowed: automationAllowed)
   }
 
   // Favorites are shortcuts only: their writes never enter the display queue.
@@ -1305,7 +1539,8 @@ final class DisplayModeCoordinator {
       isCountingDown: false,
       unhonouredCommit: outstanding.unhonouredCommit,
       synthesized: nil,
-      synthesisFailure: nil
+      synthesisFailure: nil,
+      requestID: currentRequest?.id
     )
     // `.standDown`, the reason the parameter exists: every caller of this is about
     // to reconfigure displays itself.
@@ -1353,6 +1588,7 @@ final class DisplayModeCoordinator {
         return
       }
       await self.session.discard(displayID: still.displayID)
+      self.finishRequest("failed", ending: "restore failed during reset", reason: "Reset could not restore the display.")
       self.log.error("discarded a recovery preview on display \(still.displayID) for a settings reset: its revert failed")
       await self.adopt(.clear)
     }
@@ -1387,8 +1623,30 @@ final class DisplayModeCoordinator {
 
   private func performSelect(
     _ mode: DisplayMode, on displayID: CGDirectDisplayID,
-    from origin: PreviewOrigin, surface: PreviewSurface
+    from origin: PreviewOrigin, surface: PreviewSurface, request: (key: String, id: String)?,
+    automationAllowed: (@MainActor () -> Bool)?
   ) async {
+    defer {
+      if let request, statuses[request.key]?.id == request.id, statuses[request.key]?.state == "requested" {
+        transition(request, to: "refused", reason: "A conflicting display change could not be resolved.")
+      }
+    }
+    if let request, !configurator.displays().contains(where: { $0.id == displayID && $0.identity.key == request.key }) {
+      transition(request, to: "refused", reason: "The display changed before the preview began.")
+      return
+    }
+    // A queued automation request must never replace a local preview or
+    // dismantle a synthesized size. Both may have changed since discovery.
+    func stillAllowed() -> Bool {
+      guard let automationAllowed else { return true }
+      guard request != nil, preview == nil, synthesis?.isEngaged(displayID: displayID) != true,
+            automationAllowed() else {
+        transition(request, to: "refused", reason: "The display or automation permissions changed.")
+        return false
+      }
+      return true
+    }
+    guard stillAllowed() else { return }
     // Recorded here rather than in `select` so they name the preview about to
     // become outstanding, not whichever click was most recent: two queued selects
     // from different surfaces each get their own surface as they land. `surface`
@@ -1434,7 +1692,7 @@ final class DisplayModeCoordinator {
     // `StartFailure`: that surface reports a display-configuration failure and
     // its diagnostic prints a CoreGraphics code, and what went wrong here was a
     // virtual display refusing to come down.
-    guard await endOutstandingSynthesisPreview() else {
+    if automationAllowed == nil, !(await endOutstandingSynthesisPreview()) {
       log.error("Refused a mode change on display \(displayID): an outstanding synthesized size could not be disengaged")
       await adopt(.keep)
       return
@@ -1490,6 +1748,7 @@ final class DisplayModeCoordinator {
         } else {
           synthesis?.clearStoredSize(displayID: displayID)
         }
+        transition(request, to: "kept")
         await adopt(.clear)
         return
       }
@@ -1503,20 +1762,46 @@ final class DisplayModeCoordinator {
       // the pick is not happening, so the stop the teardown took down goes back on
       // the glass first.
       await restoreStopAfterAFallenPick(on: displayID)
+      transition(request, to: "refused", reason: DisplayModeCopy.heldBy(holder))
       startFailure = StartFailure(displayID: displayID, reason: .blocked(by: holder))
       // Synced by this `adopt`, which must stay immediately after the write: same
       // adjacency rule as the failure branch below.
       await adopt(.clear)
       return
     }
+    guard stillAllowed() else {
+      await adopt(.keep)
+      return
+    }
+    let source = surface == .guidedSetup ? "guided setup" : "preview"
+    let previousID = preview?.displayID
     switch await session.begin(mode: mode, on: displayID) {
     case .success:
       // Before the await: a tick from the previous driver landing during `adopt`
       // knocks seconds off the fresh preview. Narrows the window, does not close it.
       stopCountdown()
+      if previousID != displayID { finishRequest("reverted", ending: "restored automatically") }
+      else { finishRequest("refused", ending: "replaced by a new preview") }
+      currentRequest = request
       await adopt(.clear)
+      if let commit = preview?.unhonouredCommit, let request {
+        recordProblem(commit, key: request.key, source: source, previewID: request.id)
+        transition(request, to: "failed", reason: DisplayModeCopy.diagnostic(.init(unhonouredCommit: commit)))
+      } else {
+        transition(request, to: "verified")
+      }
       startCountdown()
     case let .failure(error):
+      let remaining = await session.previewedMode
+      if let previous = preview, previous.displayID != displayID, remaining?.displayID == previous.displayID {
+        await updateRequest(.failed(error), answered: previous, automatic: true)
+      } else {
+        if previousID != displayID { finishRequest("reverted", ending: "restored automatically") }
+        if let commit = error.unhonouredCommit, let request {
+          recordProblem(commit, key: request.key, source: source, previewID: request.id)
+        }
+      }
+      transition(request, to: "failed", reason: DisplayModeCopy.diagnostic(error))
       // The pick failed after an irreversible teardown, so the stop goes back
       // before anything is published. Ahead of the `startFailure` write for the
       // gate's sake: the claim this operation holds guards the re-engage, and
@@ -1772,23 +2057,34 @@ final class DisplayModeCoordinator {
     if let previewed = answered.synthesized {
       return await performSynthesisResolve(previewed, keeping: keeping)
     }
+    // A replacement display can inherit both the display ID and the mode
+    // the session checks. Reject a delayed click before it reaches the session.
+    guard answered.requestID == currentRequest?.id else { return .stale }
     let answeredMode = PreviewedMode(
       displayID: answered.displayID, mode: answered.mode,
       unhonouredCommit: answered.unhonouredCommit
     )
-    let outcome = keeping
+    // If the picture changed while the question was visible, the answer
+    // no longer verifies the profile's exact size, scale and refresh rate.
+    let keep: Bool
+    if keeping, let request = currentRequest, let status = statuses[request.key],
+       status.id == request.id, status.requiresExactProfileMode {
+      keep = profileDisplayMatches(answered.displayID, key: request.key) &&
+        configurator.achievedMode(for: answered.displayID).map {
+          ProfileMode.matches($0.descriptor, answered.mode.descriptor)
+        } == true
+    } else {
+      keep = keeping
+    }
+    let outcome = keep
       ? await session.confirm(answeredMode)
       : await session.revert(answeredMode)
+    await updateRequest(outcome, answered: answered, automatic: intent == .standDown)
     switch outcome {
     case .committed:
       // While the Remember toggle is on, the stored mode tracks the resolution the
       // user KEEPS. Only this branch writes: a reverted or expired preview is a
       // mode nobody accepted and must never become the pin.
-      //
-      // The guarantee is the FLOW, not the type. `confirm` can return a committed
-      // outcome without applying anything, replaying `lastOutcome` for an answer it
-      // already gave, and that replay rewrites the SAME descriptor. Any future path
-      // reaching `.committed` with a mode the user did not accept breaks this.
       //
       // Deliberately NOT narrowed to size changes the way the recommendation below
       // is: a kept rate-only change is still a kept resolution, and the stored
@@ -1908,6 +2204,30 @@ final class DisplayModeCoordinator {
     }
   }
 
+  private func updateRequest(_ outcome: PreviewOutcome, answered: Preview, automatic: Bool, expired: Bool = false) async {
+    guard let request = currentRequest else { return }
+    switch outcome {
+    case .committed:
+      finishRequest("kept", ending: "verified on recheck and kept")
+    case .reverted:
+      let ending = expired ? "reverted by the countdown" : (automatic ? "restored automatically" : "reverted by the person")
+      finishRequest("reverted", ending: ending)
+    case .failed(let error):
+      if let commit = error.unhonouredCommit, commit != answered.unhonouredCommit {
+        let source = answered.surface == .guidedSetup ? "guided setup" : "preview"
+        recordProblem(commit, key: request.key, source: source, previewID: request.id)
+      }
+      transition(request, to: "failed", reason: DisplayModeCopy.diagnostic(error))
+      if error.unhonouredCommit?.fallbackRestored == true { currentRequest = nil }
+    case .stale:
+      // A stale answer leaves the current preview alone. A stale display
+      // identity makes the actor discard the preview to protect its replacement.
+      if !(await session.hasOutstandingPreview) {
+        finishRequest("failed", ending: "display changed", reason: "The display changed during the preview.")
+      }
+    }
+  }
+
   /// Ends an outstanding preview whose display has gone.
   ///
   /// Asks the SESSION which display is outstanding, and re-reads the live list
@@ -1916,11 +2236,21 @@ final class DisplayModeCoordinator {
   /// where `preview` is nil while the session is outstanding, so a departure in
   /// that window would be skipped, the countdown would expire onto a dead display,
   /// and the session would wedge.
-  private func dropPreviewOnDepartedDisplay() {
+  private func reconcilePreviewAfterDisplayChange(observedLive: Set<CGDirectDisplayID>) {
     queue.enqueue {
       guard let outstanding = await self.session.previewedMode else { return }
-      let stillHere = self.configurator.displays().contains { $0.id == outstanding.displayID }
-      guard !stillHere else { return }
+      let key = self.currentRequest?.key
+      let stillHere = self.configurator.displays().contains {
+        $0.id == outstanding.displayID && (key == nil || $0.identity.key == key)
+      }
+      if stillHere {
+        guard outstanding.unhonouredCommit != nil, observedLive.contains(outstanding.displayID) else { return }
+        let promoted = await self.session.recheckRecovery(on: outstanding.displayID)
+        if !promoted { await self.recordRecheck() }
+        await self.adopt(promoted ? .clear : .keep)
+        return
+      }
+      self.finishRequest("failed", ending: "display disconnected", reason: "Display disconnected.")
       await self.session.discard(displayID: outstanding.displayID)
       await self.adopt(.clear)
     }
@@ -1933,6 +2263,9 @@ final class DisplayModeCoordinator {
   private func adopt(
     _ failure: FailureUpdate, synthesis synthesisFailure: SynthesisFailureUpdate = .keep
   ) async {
+    defer {
+      if preview?.isCountingDown != true { profileRequest?.changes.yield() }
+    }
     // The synthesis session is asked FIRST, and the two can never both be
     // outstanding: every path that starts one ends the other and refuses if it
     // could not. A fixed order makes that invariant visible.
@@ -1975,11 +2308,20 @@ final class DisplayModeCoordinator {
       syncConfirmation()
       return
     }
+    let promoted = preview?.unhonouredCommit != nil && outstanding.unhonouredCommit == nil
+      && preview?.displayID == outstanding.displayID && preview?.mode == outstanding.mode
+    if promoted {
+      await recordRecheck()
+      transition(currentRequest, to: "verified")
+      if let request = currentRequest, problems[request.key]?.previewID == request.id {
+        problems[request.key]?.ending = "verified on recheck, awaiting confirmation"
+      }
+    }
     let carried: DisplayConfigError? = switch failure {
     case .clear:
       nil
     case .keep:
-      preview?.displayID == outstanding.displayID && preview?.mode == outstanding.mode
+      !promoted && preview?.displayID == outstanding.displayID && preview?.mode == outstanding.mode
         ? preview?.failure : nil
     case let .set(error):
       error
@@ -1997,7 +2339,8 @@ final class DisplayModeCoordinator {
       // countdown tick cannot lose it and a fresh preview cannot inherit it.
       unhonouredCommit: outstanding.unhonouredCommit,
       synthesized: nil,
-      synthesisFailure: nil
+      synthesisFailure: nil,
+      requestID: currentRequest?.id
     )
     if !counting { stopCountdown() }
     syncConfirmation()
@@ -2061,13 +2404,20 @@ final class DisplayModeCoordinator {
   /// synchronous reconfiguration callback or by blocking work in a pane must not be
   /// able to stop the expiry, which is what rescues a screen nobody can read.
   private func startCountdown() {
+    countdownGeneration &+= 1
+    let generation = countdownGeneration
     let session = session
     countdown.start(tick: { await session.tick() }) { [weak self] outcome in
       guard let self else { return }
       // Through the queue, never straight to `adopt`: a tick that landed
       // mid-apply would otherwise publish a picture the apply is about to
       // replace.
-      queue.enqueue { await self.adoptModeTick(outcome) }
+      queue.enqueue {
+        // A previous driver can already have delivered to the main actor
+        // while a subsequent selection is ahead of it in this queue.
+        guard self.countdownGeneration == generation else { return }
+        await self.adoptModeTick(outcome)
+      }
     }
   }
 
@@ -2075,6 +2425,10 @@ final class DisplayModeCoordinator {
   /// tick; anything else is the expiry having resolved the preview on the
   /// session's own executor.
   private func adoptModeTick(_ outcome: PreviewOutcome?) async {
+    if let outcome, let preview {
+      if preview.unhonouredCommit != nil { await recordRecheck() }
+      await updateRequest(outcome, answered: preview, automatic: true, expired: true)
+    }
     // Sampled BEFORE the reconciliation, which resolves the preview away: after
     // it, nothing names the display it was about.
     let displayID = preview?.displayID
@@ -2100,10 +2454,15 @@ final class DisplayModeCoordinator {
   /// driver serves both preview kinds, since only one can be outstanding.
   private func startSynthesisCountdown() {
     guard let synthesis else { return }
+    countdownGeneration &+= 1
+    let generation = countdownGeneration
     let session = synthesis.session
     countdown.start(tick: { await session.tick() }) { [weak self] outcome in
       guard let self else { return }
-      queue.enqueue { await self.adoptSynthesisTick(outcome) }
+      queue.enqueue {
+        guard self.countdownGeneration == generation else { return }
+        await self.adoptSynthesisTick(outcome)
+      }
     }
   }
 

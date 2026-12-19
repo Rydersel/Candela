@@ -154,6 +154,9 @@ public struct IdleDimmingEngine: Sendable {
   /// the one taken at the lock is input that happened after it.
   public mutating func noteLock(idleSeconds: Double) {
     lockDimArmed = true
+    // The lock shortcut can be the first input after wake. Consume its
+    // counter reset before replacing the baseline used to detect later input.
+    if idleSeconds < lastIdleSeconds { idleFloor = 0 }
     lastIdleSeconds = idleSeconds
   }
 
@@ -177,10 +180,13 @@ public struct IdleDimmingEngine: Sendable {
       wasDimmingPaused = signals.dimmingPaused
     }
     if idleFloorPending {
+      // Even a lower first reading can include time asleep. Only a later
+      // counter reset proves input since wake.
       idleFloor = signals.idleSeconds
       idleFloorPending = false
+    } else if inputOccurred {
+      idleFloor = 0
     }
-    if inputOccurred { idleFloor = 0 }  // a real event: the counter is honest again
     let idleSinceWake = max(0, signals.idleSeconds - idleFloor)
 
     // Ahead of the lock branch on purpose: the lock dim goes on the WIRE, so a

@@ -14,6 +14,10 @@ hardware that misbehaves.
 - [Everyday controls](everyday-controls.md). Changes that end themselves:
   keeping a display awake until a set time, pausing OLED dimming without
   unenrolling, and an optional HDR shortcut.
+- [Automation](automation.md). Keeping a Mac awake for an unattended job,
+  installing the command line tool and setting up an agent skill.
+- [Display commands](display-cli.md). Checking displays and adjusting individual controls.
+- [Display profiles](display-profiles.md). Saving a setup, switching between profiles and undoing changes.
 - [Resolutions](resolutions.md). The size list, the HiDPI sizes macOS does not
   list, the in-between sizes Candela renders, and what happens when a size
   fails.
@@ -32,8 +36,8 @@ hardware that misbehaves.
 
 Everything below is in Candela's Settings window (Command-comma, or Settings
 from the menu bar item). The sidebar runs top to bottom: **General** on its
-own, then **Care** (Health, Protection, OLED Care, Checkup), then **Controls**
-(Menu Bar, Keyboard, Arrangement, Virtual Displays), then **About**, and each
+own, then **Care** (Health including Checkup, Protection, OLED Care), then **Controls**
+(Menu Bar, Keyboard, Arrangement, Virtual Displays, Automation, Profiles), then **About**, and each
 connected display has its own entry below those.
 
 ## What leaves your Mac

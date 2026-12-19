@@ -39,13 +39,21 @@ struct EndTimeDraft: Equatable {
     guard let hours = number(hour), (uses24HourClock ? 0...23 : 1...12).contains(hours),
           let minutes = number(minute), (0...59).contains(minutes) else { return nil }
     let clockHour = uses24HourClock ? hours : hours % 12 + (period == .pm ? 12 : 0)
-    // An unchanged reopen returns the deadline exactly: that keeps the chosen
-    // occurrence of a repeated hour, and keeps the seconds a minute-only field
-    // cannot show, so confirming as-is never shortens the hold.
+    // Stay in the original occurrence when editing minutes in a repeated
+    // hour. Only an unchanged deadline keeps its hidden seconds. A partial
+    // hour transition can take the edit outside this hour, so check it.
     if calendar.isDate(day, inSameDayAs: originalDate),
-       calendar.component(.hour, from: originalDate) == clockHour,
-       calendar.component(.minute, from: originalDate) == minutes {
-      return originalDate
+       calendar.component(.hour, from: originalDate) == clockHour {
+      let originalMinute = calendar.component(.minute, from: originalDate)
+      if originalMinute == minutes { return originalDate }
+      if let start = calendar.dateInterval(of: .minute, for: originalDate)?.start {
+        let edited = start.addingTimeInterval(Double(minutes - originalMinute) * 60)
+        if calendar.isDate(edited, inSameDayAs: day),
+           calendar.component(.hour, from: edited) == clockHour,
+           calendar.component(.minute, from: edited) == minutes {
+          return edited
+        }
+      }
     }
     guard let result = calendar.date(bySettingHour: clockHour, minute: minutes, second: 0, of: day,
                                     matchingPolicy: .strict, repeatedTimePolicy: .first),

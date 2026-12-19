@@ -134,6 +134,12 @@ Candela distinguishes the cases, and each says what state the display is in:
 - **The change never started.** Either the request failed outright, in which
   case nothing changed, or another operation was holding the display, in which
   case the message names what held it. Nothing needs answering.
+- **The preview could not be verified.** Candela shows what the display
+  reported. If macOS finishes switching late and the new mode checks out,
+  **Keep** becomes available with a fresh countdown. If the display still
+  reports a different size or rate, choose **Revert Now**. You can then try
+  the same combination in System Settings → Displays or select a different
+  rate in Candela. A recommended size can work at some rates and fail at others.
 - **The preview could not be resolved.** The preview is still on the display,
   nothing retries by itself, and the message invites another attempt. If the
   countdown has already run out, it says the automatic revert has been used up.

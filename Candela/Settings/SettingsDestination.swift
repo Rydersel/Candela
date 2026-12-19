@@ -12,7 +12,10 @@ enum PaneID: String, CaseIterable, Hashable {
   // rename and never renumber. Position here says nothing about where a pane
   // draws.
   case general, menuBar, arrangement, oledCare, virtualDisplays, keyboard, about
-  case health, protection, checkup
+  case health, protection, checkup, automation, profiles
+
+  /// Existing Checkup links and ⌘5 lead to the top of Health.
+  var sidebarPane: PaneID { self == .checkup ? .health : self }
 }
 
 /// Displays are keyed by `persistenceKey`, never `CGDirectDisplayID`: the ID
@@ -78,10 +81,17 @@ enum KeyboardPage: String, CaseIterable, Hashable {
   }
 }
 
-/// One wrapper so the window's single navigation stack can hold all three page
+/// An edit targets the saved profile even if the list changes while editing.
+enum ProfilePage: Hashable {
+  case save
+  case edit(UUID)
+}
+
+/// One wrapper so the window's single navigation stack can hold all page
 /// families with a typed, inspectable path.
 enum SettingsPushedPage: Hashable {
   case display(DisplaySubPage)
   case oledCare(OledCarePage)
   case keyboard(KeyboardPage)
+  case profiles(ProfilePage)
 }

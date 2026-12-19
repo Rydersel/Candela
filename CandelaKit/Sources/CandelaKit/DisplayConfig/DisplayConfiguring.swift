@@ -125,13 +125,18 @@ public struct DisplayConfigError: Error, Sendable, Equatable {
     public let scanoutTiming: ScanoutTiming?
     /// The captured fallback was applied and verified after a timing mismatch.
     public let fallbackRestored: Bool
+    /// A readable controller before the commit must verify a late landing,
+    /// even when its record disappears during the mode change.
+    public let hadScanout: Bool
 
     public init(requested: DisplayMode, achieved: DisplayMode?,
-                scanoutTiming: ScanoutTiming? = nil, fallbackRestored: Bool = false) {
+                scanoutTiming: ScanoutTiming? = nil, fallbackRestored: Bool = false,
+                hadScanout: Bool = false) {
       self.requested = requested
       self.achieved = achieved
       self.scanoutTiming = scanoutTiming
       self.fallbackRestored = fallbackRestored
+      self.hadScanout = hadScanout
     }
   }
 
@@ -272,6 +277,9 @@ public protocol DisplayConfiguring: DisplayRotationConfiguring {
   func displays() -> [ConfiguredDisplay]
   func modes(for displayID: CGDirectDisplayID) -> [DisplayMode]
   func currentMode(for displayID: CGDirectDisplayID) -> DisplayMode?
+  /// A live read with an optional previously resolved row for this same panel
+  /// and topology. Callers must discard the hint when the display changes.
+  func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode?
   /// What the display reports running, NOT resolved into `modes(for:)`.
   ///
   /// For achieved-state checks: `currentMode(for:)` answers nil for a mode the
@@ -377,6 +385,10 @@ public protocol DisplayRotationConfiguring: Sendable {
 }
 
 extension DisplayConfiguring {
+  public func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode? {
+    currentMode(for: displayID)
+  }
+
   public func achievedMode(for displayID: CGDirectDisplayID) -> DisplayMode? {
     currentMode(for: displayID)
   }

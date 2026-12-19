@@ -8,8 +8,8 @@ and hardest to judge by eye, which is one reason to run it; a display years
 into service is another. Checkup walks one display through a fixed protocol,
 grades every claim by how it was established, and writes down what it saw.
 
-Settings, **Checkup**, then **Run a checkup**. The flow opens in its own
-window and you can stop it at any point; whatever was recorded before that
+Open **Settings → Health** (⌘5) and choose **Run a checkup**.
+The flow opens in its own window and you can stop it at any point; whatever was recorded before that
 stands, and the report says the run was incomplete.
 
 ## Before the run
@@ -79,8 +79,10 @@ unaffected.
 
 Every run is stored on this machine, filed under the display's own identity,
 under `~/Library/Application Support/Candela/Checkups/`. Nothing is sent
-anywhere. The Checkup pane lists past runs for the selected display, newest
-first, with **Show details**, **Export** and **Copy summary** on each.
+anywhere. Under **Past checkups**, use **Show checkups for** to switch between
+connected displays. The list shows the three most recent reports for that
+display. Choose **Show all** to see older runs. Use **Show details** to read
+a report, or **…** beside it to export, copy a summary or delete the run.
 
 **Export** writes a single `.candela-checkup.json` file that carries a hash of
 its own contents. **Verify a report** on the same pane takes a file somebody

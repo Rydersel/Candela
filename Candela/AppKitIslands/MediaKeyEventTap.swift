@@ -147,8 +147,8 @@ final class MediaKeyEventTap {
     /// completed). Created before the callback closure so the callback can
     /// stamp `pingSeen`.
     let heartbeat = OSAllocatedUnfairLock<
-      (pingPosted: Date?, pingSeen: Date?, probing: Date?, alive: Date)
-    >(initialState: (nil, nil, nil, Date()))
+      (pingPosted: Date?, pingSeen: Date?, probing: Date?, alive: Date, resetBySleep: Bool)
+    >(initialState: (nil, nil, nil, Date(), false))
     let callback: EventTapCallback = { type, event in
       // Record the notification before inspecting its payload: a disabled tap
       // and a stalled event stream otherwise produce the same watchdog verdict.
@@ -161,7 +161,7 @@ final class MediaKeyEventTap {
         let now = Date()
         let posted = heartbeat.withLock { hb -> Date? in
           let posted = hb.pingPosted
-          hb.pingSeen = now; hb.pingPosted = nil
+          hb.pingSeen = now; hb.pingPosted = nil; hb.resetBySleep = false
           return posted
         }
         deliveryGate.notePingConfirmed()
@@ -307,7 +307,8 @@ final class MediaKeyEventTap {
         guard current else { Self.watchdogLog.debug("prober: port gone, exiting"); return }
         // The one place the tap is released on suspension: off the main actor,
         // which menu tracking can starve, and able to look for a wedge first.
-        if deliveryGate.snapshot.suspended {
+        let delivery = deliveryGate.snapshot
+        if delivery.suspended {
           guard Self.teardown(watchdogRuntime, ifStillHolding: watchdogPort) else { return }
           // After the teardown, so a ping answered in between still counts.
           let hb = heartbeat.withLock { $0 }
@@ -320,11 +321,11 @@ final class MediaKeyEventTap {
           case .relaunch:
             let age = hb.pingPosted.map { Date().timeIntervalSince($0) } ?? -1
             Self.watchdogLog.fault(
-              "tap released on suspension without proof input was flowing (ping outstanding \(age) s, answered=\(hb.pingSeen != nil)): relaunching in case it wedged"
+              "tap released on suspension without proof input was flowing (ping outstanding \(age) s, answered=\(hb.pingSeen != nil), resetBySleep=\(hb.resetBySleep)): relaunching in case it wedged"
             )
             Self.relaunchAndExit(
               thisTapConfirmed: hb.pingSeen != nil, processConfirmed: deliveryGate.pingEverConfirmed,
-              launchedSuspended: true)
+              delivery: delivery)
           }
         }
         // Post the ping only if the previous one arrived: a stuck ping must keep
@@ -403,7 +404,7 @@ final class MediaKeyEventTap {
           // input flows, so a suspension seen next relaunches rather than
           // releasing quietly over a wedge the reset hid.
           heartbeat.withLock { hb in
-            if hb.pingPosted != nil { hb.pingSeen = nil }
+            if hb.pingPosted != nil { hb.pingSeen = nil; hb.resetBySleep = true }
             hb.pingPosted = nil; hb.probing = nil; hb.alive = now.wall
           }
           continue
@@ -414,7 +415,7 @@ final class MediaKeyEventTap {
           // means delivery was still catching up.
           let sinceResume = deliveryGate.snapshot.resumedAt.map { now.wall.timeIntervalSince($0) } ?? -1
           Self.watchdogLog.fault(
-            "EMERGENCY: pingLost=\(pingLost) probeStuck=\(probeStuck) proberDead=\(proberDead) pingAge=\(pingAge) lastPingSeenAge=\(seenAge) sinceResume=\(sinceResume)"
+            "EMERGENCY: pingLost=\(pingLost) probeStuck=\(probeStuck) proberDead=\(proberDead) pingAge=\(pingAge) lastPingSeenAge=\(seenAge) resetBySleep=\(hb.resetBySleep) sinceResume=\(sinceResume)"
           )
           Self.teardown(watchdogRuntime)
           // Invalidating the port is NOT enough once the wedge has formed
@@ -427,7 +428,7 @@ final class MediaKeyEventTap {
           Self.watchdogLog.fault("event pipeline wedged: exiting to clear it; relauncher spawned")
           Self.relaunchAndExit(
             thisTapConfirmed: hb.pingSeen != nil, processConfirmed: deliveryGate.pingEverConfirmed,
-            launchedSuspended: deliveryGate.snapshot.suspended)
+            delivery: deliveryGate.snapshot)
         }
       }
     }
@@ -462,7 +463,7 @@ final class MediaKeyEventTap {
   /// Process death is the only cure for an established wedge: the relauncher's
   /// sleep outlives this process, by which point the pipeline is free again.
   private nonisolated static func relaunchAndExit(
-    thisTapConfirmed: Bool, processConfirmed: Bool, launchedSuspended: Bool
+    thisTapConfirmed: Bool, processConfirmed: Bool, delivery: TapDeliveryState
   ) -> Never {
     let first = exiting.withLock { claimed -> Bool in
       defer { claimed = true }
@@ -479,7 +480,7 @@ final class MediaKeyEventTap {
       thisTapConfirmed: thisTapConfirmed,
       processConfirmed: processConfirmed,
       attempt: TapRecoveryLaunch.attempt(in: ProcessInfo.processInfo.arguments),
-      launchedSuspended: launchedSuspended
+      launchedSuspended: delivery.suspended, suspension: delivery
     )
     try? relauncher.run()
     exit(70)

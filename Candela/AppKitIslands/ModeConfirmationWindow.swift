@@ -91,8 +91,8 @@ struct ModeConfirmationView: View {
         ConfirmationSubtitle(verbatim: subtitle(preview))
 
         if let commit = preview.unhonouredCommit {
-          ConfirmationCaption(Text(verbatim: DisplayModeCopy.recoveryInstruction()))
           ConfirmationCaption(Text(verbatim: DisplayModeCopy.achievedGeometry(commit)))
+          ConfirmationCaption(Text(verbatim: DisplayModeCopy.recoveryInstruction(for: commit)))
         }
 
         if let failure = preview.failure {

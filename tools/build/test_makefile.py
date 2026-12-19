@@ -29,8 +29,16 @@ class MakefileTests(unittest.TestCase):
             if source.exists():
                 (self.root / "tools/build").mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, self.root / "tools/build")
-        for name in ("Candela", "CandelaAppTests", "CandelaKit", "bin"):
+        for name in ("Candela", "CandelaAppTests", "CandelaKit", "CandelaCLI", "CandelaLidSleepHelper", "bin"):
             (self.root / name).mkdir()
+        for source in ("Candela/App/AutomationEndpoint.swift", "Candela/App/LidSleepIPC.swift",
+                       "CandelaKit/Sources/CandelaKit/Power/TimedControlDeadline.swift",
+                       "CandelaCLI/main.swift", "CandelaCLI/Client.swift", "CandelaLidSleepHelper/main.swift",
+                       "CandelaLidSleepHelper/LidSleepSession.swift",
+                       "CandelaLidSleepHelper/com.rydersel.Candela.LidSleep.plist"):
+            path = self.root / source
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
         # project.yml compiles the engine suite's in-memory defaults into the
         # app-test bundle by path; xcodegen refuses a spec whose source is absent.
         (self.root / "CandelaKit/Tests/CandelaKitTests").mkdir(parents=True)
@@ -127,6 +135,16 @@ class MakefileTests(unittest.TestCase):
                 self.assertFalse(any(arg.startswith(("CODE_SIGN", "DEVELOPMENT_TEAM=",
                                                       "OTHER_CODE_SIGN_FLAGS="))
                                      for arg in args), args)
+
+    def test_tool_entry_points_are_separate_from_the_app(self):
+        self.assertEqual(self.sources("CandelaCLI"), {"main.swift", "Client.swift", "AutomationEndpoint.swift"})
+        self.assertEqual(self.sources("CandelaLidSleepHelper"),
+                         {"main.swift", "LidSleepSession.swift", "LidSleepIPC.swift", "TimedControlDeadline.swift"})
+        for target in ("Candela", "CandelaAppTests"):
+            sources = self.sources(target)
+            self.assertNotIn("main.swift", sources)
+            self.assertIn("AutomationEndpoint.swift", sources)
+            self.assertIn("LidSleepIPC.swift", sources)
 
     def test_source_membership_tracks_additions_renames_and_deletions(self):
         original_mtime = (self.root / "project.yml").stat().st_mtime_ns

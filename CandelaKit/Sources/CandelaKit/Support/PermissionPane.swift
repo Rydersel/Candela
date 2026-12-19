@@ -3,6 +3,7 @@ import Foundation
 public enum PermissionPane: Sendable, CaseIterable {
   case accessibility
   case screenRecording
+  case backgroundActivity
 
   public var deepLink: URL {
     switch self {
@@ -10,6 +11,8 @@ public enum PermissionPane: Sendable, CaseIterable {
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
     case .screenRecording:
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")!
+    case .backgroundActivity:
+      URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension")!
     }
   }
 
@@ -21,11 +24,14 @@ public enum PermissionPane: Sendable, CaseIterable {
       return renamed ? "Device Control and Data Access" : "Accessibility"
     case .screenRecording:
       return renamed ? "Screen & System Audio Recording" : "Screen Recording"
+    case .backgroundActivity:
+      return macOSMajor >= 15 ? "Login Items & Extensions" : "Login Items"
     }
   }
 
   public func settingsPath(macOSMajor: Int) -> String {
-    "System Settings > Privacy & Security > " + paneName(macOSMajor: macOSMajor)
+    let section = self == .backgroundActivity ? "General" : "Privacy & Security"
+    return "System Settings > \(section) > " + paneName(macOSMajor: macOSMajor)
   }
 
   public static var currentMacOSMajor: Int {

@@ -43,6 +43,26 @@ with the consequence spelled out. "Not measured yet" is never rendered as "no
 answer". Nothing here claims what macOS hides, only what Candela's own
 enumeration found. And no internal key name reaches the page.
 
+## Resume media keys
+
+If **Media keys are paused** appears in Keyboard or Diagnostics, check the
+reason there. Once you’re back at your Mac and it’s unlocked, choose
+**Try Again** to resume handling brightness and volume keys. If macOS
+has revoked Accessibility access, restore it in System Settings first.
+
+## Investigate a resolution change
+
+If a preview snaps back or the picture looks wrong, check **Last resolution
+problem** before quitting Candela. When a mode fails verification, the row
+compares the requested size and refresh rate with the values macOS reported.
+It includes the signal timing if the timing check failed, the last recheck
+and how the preview ended. A later successful preview leaves that evidence available
+for the rest of this launch.
+
+If macOS takes a moment to apply a mode, Candela can verify it again when
+the display configuration settles. A successful recheck gives you a fresh
+countdown. Choose **Keep** only if the picture looks right.
+
 ## Exporting the report
 
 At the bottom of the page, **Copy Report** puts a plain-text report on the

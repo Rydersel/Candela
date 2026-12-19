@@ -51,10 +51,28 @@ struct AppMenuPane: View {
         menuIconRow
       }
 
+      SettingsCardSection(title: "Keep Display Awake") {
+        keepAwakeRow
+        SettingsCardDivider()
+        SettingRow("Use the menu bar to set a timer. Turning this off leaves any automated sessions running.") {
+          Toggle("Keep the display awake now", isOn: Binding(
+            get: { model.isKeepAwakeOn },
+            set: { enabled in
+              if !enabled, let lid = model.lidSleep {
+                lid.endKeepAwake(model.keepAwake)
+              } else {
+                model.keepAwake.setOn(enabled)
+              }
+            }
+          ))
+          .themedSwitch()
+          .accessibilityLabel("Keep the display awake now")
+          .disabled(model.lidSleep?.isBusy == true)
+        }
+      }
+
       SettingsCardSection(title: "Sliders") {
         builtInDisplayRow
-        SettingsCardDivider()
-        keepAwakeRow
         SettingsCardDivider()
         combinedBrightnessRow
         SettingsCardDivider()
@@ -90,7 +108,7 @@ struct AppMenuPane: View {
         },
         prefs: prefs
       )
-      SettingsCaption("A preview of the current settings; the controls below change it live. Click a widget to jump to its settings.")
+      SettingsCaption("Click a widget to jump to its settings.")
     }
   }
 

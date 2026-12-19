@@ -81,6 +81,24 @@ struct RenderSmokeTests {
     expectPixels(render(PanelView().environment(model)), "empty PanelView")
   }
 
+  @Test func automationRendersWithAnActiveJob() async throws {
+    let policy = AutomationPolicy(defaults: InMemoryDefaults())
+    policy.enabled = true
+    policy.awake = true
+    policy.readDisplays = true
+    let sessions = AwakeSessions(lidSleep: nil, policy: { policy }, supply: { .ac },
+                                 acquire: { _, _ in 1 }, release: { _ in })
+    let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(),
+                         audioDevices: FakeAudio(), automation: policy, awakeSessions: sessions)
+    _ = try await sessions.start(name: "Overnight build", seconds: 300, display: false, lidClosed: false)
+    let pane = AutomationPane().environment(model)
+      .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .automation).accent)
+      .frame(width: SettingsTheme.pageWidth + 64, height: 1200)
+    expectPixels(render(pane), "AutomationPane")
+    expectPixels(render(PanelView().environment(model)), "PanelView with automation")
+    await sessions.stopAll()
+  }
+
   /// The three slider rows a display section draws, over a fixture state and
   /// without a model, which isolates them from everything the panel wraps them
   /// in. The header row and the two disclosure sections are private to their

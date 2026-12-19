@@ -173,7 +173,8 @@ private actor GatedNativeApplier: BrightnessApplying {
 @MainActor
 @Suite("Freshness read against a queued write")
 struct FreshnessReadInFlightTests {
-  @Test func nothingIsReadWhileOurOwnWriteIsStillQueued() async {
+  @Test(arguments: [false, true])
+  func nothingIsReadWhileOurOwnWriteIsStillQueued(refresh: Bool) async {
     let hardware = OSAllocatedUnfairLock<Float>(initialState: 0.75)
     let applier = GatedNativeApplier()
     let controller = BrightnessController(
@@ -192,13 +193,13 @@ struct FreshnessReadInFlightTests {
     controller.setBrightness(0.5)
     // The panel has not moved yet: the write is parked in the applier. A key repeat
     // reading here would snap published state back to 0.75 and re-step from it.
-    controller.syncFromNativeBeforeStep()
+    if refresh { await controller.refreshFromHardware() } else { controller.syncFromNativeBeforeStep() }
     #expect(controller.brightness == 0.5)
 
     // The positive control: once the queue is empty the same read is taken.
     await applier.release()
     await controller.waitForPendingWrites()
-    controller.syncFromNativeBeforeStep()
+    if refresh { await controller.refreshFromHardware() } else { controller.syncFromNativeBeforeStep() }
     #expect(controller.brightness == 0.75)
   }
 }

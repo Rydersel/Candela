@@ -1,6 +1,26 @@
 import CandelaKit
 import SwiftUI
 
+/// Read-only brightness in the sidebar and profile tiles. Keep the fill
+/// white even when the surrounding row dims its text or uses an accent.
+struct SettingsBrightnessBar: View {
+  let fraction: Double
+
+  var body: some View {
+    Capsule()
+      .fill(Color.white.opacity(0.14))
+      .frame(height: 3)
+      .overlay(alignment: .leading) {
+        GeometryReader { geo in
+          Capsule()
+            .fill(SettingsTheme.titleColor)
+            .frame(width: geo.size.width * min(max(fraction, 0), 1))
+        }
+      }
+      .accessibilityHidden(true)
+  }
+}
+
 /// A drawn slider, because the system slider ignores the window's lighting.
 /// Being drawn, it carries its own accessibility: a native `Slider`
 /// stands in for the role, the value and the adjustable actions, and call sites

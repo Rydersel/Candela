@@ -35,19 +35,22 @@ public enum DisplayModeList {
   /// ordering survives, and picks the survivor by what downstream code needs
   /// rather than by position.
   public static func deduplicated(_ modes: [DisplayMode]) -> [DisplayMode] {
-    var order: [RenderedIdentity] = []
-    var groups: [RenderedIdentity: [DisplayMode]] = [:]
+    var survivors: [DisplayMode] = []
+    survivors.reserveCapacity(modes.count)
+    var positions = Dictionary<RenderedIdentity, Int>(minimumCapacity: modes.count)
     for mode in modes {
       let identity = RenderedIdentity(
         logicalWidth: mode.logicalWidth, logicalHeight: mode.logicalHeight,
         pixelWidth: mode.pixelWidth, pixelHeight: mode.pixelHeight,
         refreshHz: mode.refreshHz)
-      if groups[identity] == nil { order.append(identity) }
-      groups[identity, default: []].append(mode)
+      if let index = positions[identity] {
+        if survivorRanksBefore(mode, survivors[index]) { survivors[index] = mode }
+      } else {
+        positions[identity] = survivors.count
+        survivors.append(mode)
+      }
     }
-    return order.compactMap { identity in
-      groups[identity]?.min(by: survivorRanksBefore)
-    }
+    return survivors
   }
 
   /// Which row represents `probe`, whose id may have been collapsed away.

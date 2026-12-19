@@ -176,6 +176,28 @@ final class OledCareCoordinator: CheckupCareHolding {
     /// supersedes an in-flight ramp by token, so a step already suspended when
     /// the user unlocked cannot land after the restore even if this were nil.
     var lockDimRamp: Task<Void, Never>?
+
+    mutating func updateAdaptiveActivity(
+      _ activity: AdaptiveRegionProtection.Activity, windowChange: Bool = false
+    ) {
+      // Hover uses the latest point against cached bounds. A raised or moved
+      // window can change those bounds even within the same foreground app.
+      if windowChange || activity.frontmostPID != adaptiveActivity.frontmostPID
+        || activity.isFocusedDisplay != adaptiveActivity.isFocusedDisplay {
+        lastNominationRefreshAt = nil
+      }
+      adaptiveActivity = activity
+    }
+
+    @MainActor
+    mutating func takeNominationRefresh(at now: SuspendingClock.Instant) -> Bool {
+      if let lastNominationRefreshAt,
+        now - lastNominationRefreshAt < OledCareCoordinator.nominationGeometryInterval {
+        return false
+      }
+      lastNominationRefreshAt = now
+      return true
+    }
   }
 
   /// Poll cadence: fast while a dim input should lift is up by any delivery or a
@@ -261,6 +283,10 @@ final class OledCareCoordinator: CheckupCareHolding {
   /// Injectable so a test can count reads: the IOKit power-source copy belongs
   /// on the 60 s decision point, never on the tick.
   @ObservationIgnored private let lowBattery: () -> Bool
+  /// An overdue slot stays due on low battery. Share only the refusal across
+  /// panels so a 10 Hz driver does not copy the power sources every tick.
+  /// The post-capture check always takes a fresh reading.
+  @ObservationIgnored private var retryBatteryAt: SuspendingClock.Instant?
 
   init(
     wallpaper: WallpaperLuminanceSource = WallpaperLuminanceSource(),
@@ -326,6 +352,7 @@ final class OledCareCoordinator: CheckupCareHolding {
   /// [MEASURED 2026-08-28], so the event runs the tick. The poll stays as the
   /// fallback: keyboard events skip a global monitor without an Accessibility grant.
   @ObservationIgnored private var inputMonitors: [Any] = []
+  @ObservationIgnored private var windowChangePending = false
   @ObservationIgnored private var sleepWakeObservers: [any NSObjectProtocol] = []
   /// The restore latch. `runSettingsReset` suspends several times between
   /// `prepareForReset()` and the domain wipe, and an HDR-off IS a display
@@ -412,7 +439,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     ) { [weak self] _ in
       MainActor.assumeIsolated {
         guard let self, self.states.values.contains(where: \.detectionDimmingEnabled) else { return }
-        self.inputArrived()
+        self.inputArrived(windowChange: true)
       }
     })
     sleepWakeObservers.append(center.addObserver(
@@ -754,6 +781,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     // epoch bump does the same for a capture already in flight.
     exposureEpoch += 1
     unsavedExposureKeys.removeAll()
+    retryBatteryAt = nil
     exposureCapture.invalidateAll()
     // The wipe removes the stored bytes the quarantine existed to protect, so
     // holding the flag past it would leave a display recording nothing forever
@@ -847,6 +875,7 @@ final class OledCareCoordinator: CheckupCareHolding {
   }
 
   private func systemDidWake() {
+    retryBatteryAt = nil
     // noteWake, never a rebuilt engine: a rebuilt engine has no idle floor and
     // would re-dim on the stale system idle counter, the defect the floor
     // exists to prevent.
@@ -922,8 +951,12 @@ final class OledCareCoordinator: CheckupCareHolding {
         if !existing.windowObservationEnabled { forgetWindowObservation(for: key) }
         states[key] = existing
       } else {
+        // On a relaunch behind the lock screen, discovery may finish after
+        // the initial lock callback. Give new engines the same lock edge.
+        var engine = IdleDimmingEngine(config: config)
+        if lockObserver.isLocked { engine.noteLock(idleSeconds: OledCareSignalSources.systemIdleSeconds()) }
         states[key] = PerDisplay(
-          engine: IdleDimmingEngine(config: config),
+          engine: engine,
           unfocusedDimEnabled: prefs.oledUnfocusedDimEnabled,
           hoursTracking: prefs.oledHoursTracking,
           telemetryEnabled: prefs.oledTelemetry,
@@ -1017,6 +1050,8 @@ final class OledCareCoordinator: CheckupCareHolding {
     // whenever an overlay is up: a clicked display must not stay dimmed for
     // seconds. 0.46 ms per call [MEASURED], under 1% of a core at 10 Hz.
     let anyAdaptiveEnabled = states.values.contains(where: \.detectionDimmingEnabled)
+    let windowChange = windowChangePending
+    windowChangePending = false
     let needsFocus = anyAdaptiveEnabled || states.values.contains(where: \.unfocusedDimEnabled)
     let focusedDisplay = needsFocus ? focus.focusedDisplayID() : nil
     let currentFocus = needsFocus ? focus.currentResolvedDisplayID : nil
@@ -1177,12 +1212,7 @@ final class OledCareCoordinator: CheckupCareHolding {
           isFocusedDisplay: currentFocus.map { $0 == target.surface },
           frontmostPID: frontmostPID, pointerPosition: pointerPosition,
           captureExcludedPID: ProcessInfo.processInfo.processIdentifier)
-        if activity != state.adaptiveActivity {
-          // A newly raised foreground window must not inherit the cached
-          // geometry of the app it just covered.
-          state.lastNominationRefreshAt = nil
-          state.adaptiveActivity = activity
-        }
+        state.updateAdaptiveActivity(activity, windowChange: windowChange)
       }
       // Pauses invalidate short-lived evidence, never cumulative exposure.
       // History cannot make a post-wake frame instantly count as static.
@@ -1327,13 +1357,15 @@ final class OledCareCoordinator: CheckupCareHolding {
   /// monitor.
   private func armInputMonitor() {
     guard inputMonitors.isEmpty else { return }
-    if let global = NSEvent.addGlobalMonitorForEvents(matching: Self.inputEvents, handler: { [weak self] _ in
-      MainActor.assumeIsolated { self?.inputArrived() }
+    if let global = NSEvent.addGlobalMonitorForEvents(matching: Self.inputEvents, handler: { [weak self] event in
+      let changed = Self.mayChangeWindows(event.type, modifiers: event.modifierFlags)
+      MainActor.assumeIsolated { self?.inputArrived(windowChange: changed) }
     }) {
       inputMonitors.append(global)
     }
     if let local = NSEvent.addLocalMonitorForEvents(matching: Self.inputEvents, handler: { [weak self] event in
-      MainActor.assumeIsolated { self?.inputArrived() }
+      let changed = Self.mayChangeWindows(event.type, modifiers: event.modifierFlags)
+      MainActor.assumeIsolated { self?.inputArrived(windowChange: changed) }
       return event
     }) {
       inputMonitors.append(local)
@@ -1346,10 +1378,23 @@ final class OledCareCoordinator: CheckupCareHolding {
     inputMonitors.removeAll()
   }
 
+  nonisolated static func mayChangeWindows(
+    _ type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags
+  ) -> Bool {
+    switch type {
+    case .leftMouseDown, .rightMouseDown, .otherMouseDown,
+         .leftMouseDragged, .rightMouseDragged, .otherMouseDragged: true
+    case .keyDown: modifiers.contains(.command) || modifiers.contains(.control)
+    default: false
+    }
+  }
+
   /// Uniform dims retain the immediate, one-shot restore. For regional masks
   /// the monitor stays armed: a mouse move followed by an app switch belongs
   /// in one bounded batch, not two events separated by the slow driver tick.
-  private func inputArrived() {
+  private func inputArrived(windowChange: Bool) {
+    // Keep a click or drag pending across coalesced mouse moves.
+    if windowChange { windowChangePending = true }
     if needsAdaptiveInput(), !anyOverlayDimUp(),
       !states.values.contains(where: \.lockDimEngaged) {
       adaptiveInputRestore.request()
@@ -1730,7 +1775,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     // turned away here. `lastSampleAt` is written only when both gates pass, so
     // the order does not change the schedule.
     if let last = state.lastSampleAt, now - last < Self.samplingInterval { return }
-    guard samplingQualifies(dimState: dimState, on: target, panelIsAwake: panelIsAwake)
+    guard samplingQualifies(dimState: dimState, on: target, panelIsAwake: panelIsAwake, at: now)
     else { return }
     state.lastSampleAt = now
 
@@ -1769,9 +1814,7 @@ final class OledCareCoordinator: CheckupCareHolding {
       state.nominatedMask = nil
       return
     }
-    if state.lastNominationRefreshAt == nil
-      || now - state.lastNominationRefreshAt! >= Self.nominationGeometryInterval {
-      state.lastNominationRefreshAt = now
+    if state.takeNominationRefresh(at: now) {
       guard let transform = Self.transform(target) else {
         adaptiveProtection.removeValue(forKey: key)
         state.nominatedMask = nil
@@ -1846,12 +1889,19 @@ final class OledCareCoordinator: CheckupCareHolding {
   /// PANEL's sleep, never the surface's: a virtual display has no panel to
   /// sleep, and the wear being measured is the glass's.
   private func samplingQualifies(
-    dimState: OledDimState, on target: OledTelemetryTarget, panelIsAwake: Bool
+    dimState: OledDimState, on target: OledTelemetryTarget, panelIsAwake: Bool,
+    at now: SuspendingClock.Instant
   ) -> Bool {
     guard !resetting, target.samplingMayRun(dimState: dimState), !lockObserver.isLocked
     else { return false }
     guard panelIsAwake else { return false }
-    return !lowBattery()
+    if let retryBatteryAt, now < retryBatteryAt { return false }
+    if lowBattery() {
+      retryBatteryAt = now + .seconds(5)
+      return false
+    }
+    retryBatteryAt = nil
+    return true
   }
 
   /// Display geometry for the transform, from `CGDisplayBounds`: the same source

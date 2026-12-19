@@ -1,8 +1,8 @@
 # OLED care
 
-An OLED panel wears where bright, unchanging content sits. Candela keeps that
-record per display and acts on it, which is two separate jobs: **Health**
-watches and **OLED Care** dims.
+An OLED panel wears where bright, unchanging content sits. Use **OLED Care** to set up
+measurement and dimming for each display. **Health** shows a summary of the
+readings alongside your checkup reports.
 
 ## Enrolling a display
 
@@ -47,7 +47,7 @@ macOS lock screen. Your saved brightness setting stays unchanged.
   content and anything holding the display awake suspend this protection. Regional dimming is also withheld while Candela
   itself is foreground, because its windows are excluded from capture. This
   setting is **off by default** and needs both
-  measurement settings on the Health pane, plus the Screen Recording
+  measurement settings on the same page, plus the Screen Recording
   permission that brightness measurement uses. While it is on and either
   setting is off for that display, its row says which and offers a button that
   turns them on; with both on and Screen Recording not granted, the row says
@@ -66,7 +66,7 @@ checkup field, is already held undimmed for that reason, so its OLED Care page
 keeps naming that reason during a pause.
 
 A pause immediately lifts idle, unfocused, blackout, regional and lock dimming
-for that display. Health measurement and hours keep running under their usual
+for that display. Measurement and hours keep running under their usual
 conditions. It does not change enrollment, saved dimming settings or macOS
 sleep behavior.
 
@@ -118,8 +118,8 @@ Settings, and Candela says so if macOS does not take the change.
 
 ## Measurement and the heat map
 
-Measurement lives on the **Health** pane, per display, with a switcher when
-more than one display is attached. Two independent switches:
+Open **Settings → OLED Care**, select a display and scroll to **Measurement**.
+You can turn these two options on independently.
 
 - **Measure how bright each part of this display is.** Needs macOS to grant
   Screen Recording. It takes one reading a minute while the display is awake
@@ -155,7 +155,7 @@ kept.
 
 ## Panel hours
 
-**Count hours of use**, also on the Health pane, counts while the display is
+**Count hours of use**, also under **Measurement**, counts while the display is
 awake and not mirrored, and keeps the count per display even when it is
 unplugged. One honest limit: a display switched off at the monitor itself can
 still be counted, because macOS reports a blanked display as awake and there is
@@ -163,12 +163,12 @@ no layer at which the difference is observable.
 
 ## The provenance record
 
-Each display's card on the Health pane has **Export provenance...** and **Copy
-summary**. A provenance record bundles that display's hours, exposure history
+In **Health**, choose **…** beside a display to **Export provenance…** or
+**Copy summary**. A provenance record bundles that display's hours, exposure history
 and checkup runs into one file carrying a hash of its own contents, so it can
 go with the display when you sell or return it. The record states in its own
 text that its data is self-reported: it corroborates, it does not certify.
-**Check a provenance file** on the Checkup pane verifies that a record somebody
+**Check a provenance file** in **Health** verifies that a record somebody
 sends you still matches its hash. Nothing is sent anywhere by the app itself.
 
 ## Write-only displays

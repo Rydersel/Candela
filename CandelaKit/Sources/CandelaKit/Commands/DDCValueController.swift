@@ -180,6 +180,106 @@ public final class DDCValueController: PendingWireDraining {
       override: prefs.audioSinkOverride, volumeSupport: valueWireSupport())
   }
 
+  // MARK: - Discrete profile changes
+
+  /// A profile may only drive the value register. Capture the conversion and
+  /// mute policy together so an edit between inspection and Undo invalidates it.
+  public struct ProfileMapping: Equatable, Sendable {
+    public let tuning: CommandTuning
+    public let maximum: Int
+    public let readsEnabled: Bool
+    public let checkMute: Bool
+    public let available: Bool
+
+    /// Check the unmodified conversion. A volume that needs the interactive
+    /// slider's nonzero floor is too close to mute for an unattended change.
+    public func raw(_ value: Double) -> UInt16 {
+      DimmingMath.valueToDDC(
+        value, minDDC: Double(tuning.minDDCOverride), maxDDC: Double(maximum),
+        curve: tuning.curveMultiplier, invert: tuning.invert)
+    }
+
+    /// A custom floor or inversion can make the zero-slider position map to
+    /// a positive wire value. Neither representation of silence is safe.
+    public func audible(_ register: UInt16) -> Bool {
+      guard register > 0, maximum > tuning.minDDCOverride else { return false }
+      return tuning.invert ? Int(register) < maximum : Int(register) > tuning.minDDCOverride
+    }
+  }
+
+  public var profileMapping: ProfileMapping { profileMapping(readMax: readMax) }
+
+  public func profileMapping(readMax: Int?) -> ProfileMapping {
+    let tuning = prefs.tuning(for: command)
+    return ProfileMapping(
+      tuning: tuning, maximum: tuning.effectiveMaxDDC(readMax: readMax),
+      readsEnabled: prefs.pollingTries > 0,
+      checkMute: command == .volume && (usesDedicatedMuteCommand || muteWireSupport() == .supported),
+      available: !tuning.unavailableDDC && !prefs.forceSoftware && writesValueRegister && readEvidence != .refused)
+  }
+
+  public var hasPendingValueWrite: Bool {
+    issuedGeneration > coalescer.completedThrough() || issuedMuteGeneration > muteCoalescer.completedThrough()
+  }
+
+  /// A default, a saved preference and a write acknowledgement are all
+  /// insufficient evidence for matching a profile against a monitor.
+  public struct ProfileSample: Equatable, Sendable {
+    public let raw: UInt16
+    public let value: Double
+  }
+
+  public private(set) var profileSample: ProfileSample?
+
+  /// An explicit editor read may learn a hardware scale, but must leave the
+  /// live slider, saved restore target and all mute state alone.
+  public func cacheProfileReading(_ raw: UInt16, maximum: UInt16) {
+    let mapping = profileMapping(readMax: Int(maximum))
+    let value = DimmingMath.ddcToValue(
+      raw, minDDC: Double(mapping.tuning.minDDCOverride), maxDDC: Double(mapping.maximum),
+      curve: mapping.tuning.curveMultiplier, invert: mapping.tuning.invert)
+    readMax = Int(maximum)
+    profileSample = ProfileSample(raw: raw, value: value)
+  }
+
+  /// A deliberate edit can still be saved when automatic reads are off.
+  /// It does not prove that the display matches an existing profile.
+  @ObservationIgnored private var sliderGeneration: UInt64?
+  public var hasAppliedSliderEdit: Bool {
+    guard sliderGeneration == issuedGeneration, let raw = lastSubmittedRaw else { return false }
+    return profileWriteSucceeded(expected: raw)
+  }
+
+  /// Do not use apply(_:), which can unmute or persist before verification.
+  /// A later drain must never replay a profile volume after its mute check.
+  public func submitProfileValue(_ value: Double) -> Bool {
+    let mapping = profileMapping
+    guard command == .contrast || command == .volume,
+          mapping.available, mapping.tuning.remapCodes.isEmpty, isWireOpen,
+          !hasPendingValueWrite, (0...1).contains(value), !isMuted,
+          command != .volume || (mapping.readsEnabled && self.value > 0 && mapping.audible(mapping.raw(value)))
+    else { return false }
+    coalescer.resetDuplicateState()
+    submitValue(value)
+    lastSubmittedRaw = nil
+    return true
+  }
+
+  public func profileWriteSucceeded(expected: UInt16) -> Bool {
+    !coalescer.lastApplyFailed() && coalescer.lastAppliedTarget() == .ddc(raw: expected)
+  }
+
+  public func adoptProfileValue(_ value: Double) {
+    guard (0...1).contains(value), !isMuted else { return }
+    let mapping = profileMapping
+    let raw = mapping.raw(value)
+    guard command == .contrast || (command == .volume && mapping.audible(raw)) else { return }
+    if self.value != value { coalescer.resetDuplicateState() }
+    self.value = value
+    profileSample = ProfileSample(raw: raw, value: value)
+    persist(value)
+  }
+
   // MARK: - Input funnel
 
   /// One key step (fork stepVolume/stepContrast). Returns the new published
@@ -232,6 +332,7 @@ public final class DDCValueController: PendingWireDraining {
     // also plainly what a drag to zero asked for.
     if !(command == .volume && usesDedicatedMuteCommand && next == 0) {
       submitValue(next)
+      sliderGeneration = issuedGeneration
     }
   }
 
@@ -492,6 +593,8 @@ public final class DDCValueController: PendingWireDraining {
           invert: tuning.invert
         )
         value = adopted
+        sliderGeneration = nil
+        profileSample = ProfileSample(raw: result.current, value: adopted)
         persist(adopted)
         break
       }
@@ -631,6 +734,7 @@ public final class DDCValueController: PendingWireDraining {
     self.writer = writer
     if panelIdentity != boundPanelIdentity {
       boundPanelIdentity = panelIdentity
+      profileSample = nil
       readMax = nil
       readEvidence = .notAttempted
       readSkip.clear()
@@ -659,6 +763,7 @@ public final class DDCValueController: PendingWireDraining {
 
   private func bindReadRegister(to code: UInt8) {
     guard readSkip.bind(to: code) else { return }
+    profileSample = nil
     readEvidence = .notAttempted
     readMax = nil
   }
@@ -704,6 +809,7 @@ public final class DDCValueController: PendingWireDraining {
   }
 
   private func submitRaw(_ raw: UInt16) {
+    if profileSample != nil { profileSample = nil }
     let tuning = prefs.tuning(for: command)
     let target = HardwareTarget.ddc(raw: raw)
     issuedGeneration += 1
@@ -730,6 +836,7 @@ public final class DDCValueController: PendingWireDraining {
   }
 
   private func setMuted(_ muted: Bool) {
+    if muted != isMuted { profileSample = nil }
     isMuted = muted
     prefs.muted = muted
   }
