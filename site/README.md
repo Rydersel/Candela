@@ -19,6 +19,18 @@ The report reads D1 over the REST API: set `CLOUDFLARE_ACCOUNT_ID`,
 permission. The HTML format writes one self-contained page to the temp
 directory and prints its path; `--open` also opens it in the default browser.
 
+App update checks count requests for the update feed. A Mac can check
+repeatedly, and offline Macs or people who disable automatic checks may be
+absent. These counts cannot tell us how many people use or installed Candela.
+
+- Totals and charts include the current partial UTC day.
+- The daily average uses the previous seven complete UTC days, even in the
+  7-day report. A missing day could mean zero checks or a gap in collection,
+  so the average is unavailable (blank in CSV) unless all seven have data.
+- Each version’s share is its percentage of yesterday’s checks in UTC,
+  including `other` in the total. If yesterday has no checks, the report
+  omits shares instead of falling back to an older day.
+
 `scripts/check-copy.sh` gates em dashes and leftover placeholder assets.
 `functions/` contains the narrow Pages Function surface for Markdown content
 negotiation, the anonymous 24-hour analytics funnel, and fixed release/GitHub
