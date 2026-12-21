@@ -2,7 +2,7 @@
 title: How to control an external monitor's brightness from a Mac
 description: "Why macOS has no slider for most external displays, what DDC/CI does over the cable, what blocks it, and the options that remain."
 published: 2026-09-02
-updated: 2026-09-02
+updated: 2026-12-21
 checkedOn: macOS 26
 order: 30
 hero: /guides/img/header-external-monitor-brightness-mac.svg
@@ -33,7 +33,7 @@ Three behaviours explain most of the reports where DDC/CI is present in principl
 
 **Write-only monitors.** Some monitors accept every command and answer every read with zeros. They can still be driven. Brightness moves, contrast moves, the panel does what it is told. But nothing can be read back, so an app knows only the last value it sent, never the value the monitor is on. The honest response is to say so, which is why [Candela](/) labels such a number as last written, never measured, rather than presenting it as something it read. If your monitor is one of these, treat any brightness number an app shows you as its own memory, and expect that memory to be wrong the moment somebody uses the buttons on the monitor.
 
-![A display's settings page with the brightness slider at 100% and the note: HDR is on. macOS is setting this display's brightness; hardware commands are inactive.](/guides/img/display-hdr.webp "A display's page in Candela with HDR on. It says what is happening instead of reporting a fault: HDR is on, macOS is setting this display's brightness, and hardware commands are inactive.")
+![A display's settings page with the brightness slider at 81% on the MAG 341C OLED and the note: HDR is on. macOS is setting this display's brightness; hardware commands are inactive.](/guides/img/display-hdr.webp "A display's page in Candela with HDR on. It says what is happening instead of reporting a fault: HDR is on, macOS is setting this display's brightness, and hardware commands are inactive.")
 
 ## Your options
 
@@ -43,8 +43,9 @@ Three behaviours explain most of the reports where DDC/CI is present in principl
 
 **A DDC/CI app.** [Candela](/) drives the controls the monitor already accepts (brightness, contrast and volume for external displays) from the menu bar, the keyboard's media keys and an on-screen HUD, and adds software dimming below the hardware floor and a toggle for HDR. It also gives each display a Diagnostics page saying which path that display's brightness is actually taking (macOS's own native control, hardware commands over the cable, software dimming, or a combination) and, for anything unavailable, the reason it is unavailable. [How that page reads](https://github.com/Rydersel/Candela/blob/main/docs/guide/diagnostics.md).
 
-![The menu-bar panel: brightness sliders for All displays, the built-in display and two external displays, volume sliders for the externals, resolution and mirroring rows, and a Keep display awake switch.](/guides/img/menu-bar-panel.webp "Candela's menu-bar panel: every connected display's brightness and volume in one place, with HDR marked where it is on.")
+![The menu-bar panel with Profiles, brightness sliders for All displays, the built-in display and two external displays, volume sliders for the externals, resolution and mirroring rows, and a Keep display awake switch.](/guides/img/menu-bar-panel.webp "The All displays slider shows the average brightness of the displays it controls.")
 
+Move one display’s slider and the average changes with it. Drag **All displays** to set every included display to the same percentage. If you prefer different levels, save them together in a [display profile](https://github.com/Rydersel/Candela/blob/main/docs/guide/display-profiles.md).
 
 ## Making the keyboard's brightness keys work
 

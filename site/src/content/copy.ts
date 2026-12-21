@@ -19,21 +19,23 @@ export const hero: {
   h1: string
   sub: string
   ctaPrimary: string
-  ctaSecondary: string
   foss: string
+  release: string
+  profiles: string
+  automation: string
 } = {
   h1: "The display software Apple forgot to ship.",
-  sub: "Candela watches your display's health, protects OLED panels from burn-in, checks for defects and wear, and gives every monitor the controls macOS should have.",
+  sub: "Track panel health, reduce OLED burn-in risk and check for defects. Control your monitors from the menu bar, your keyboard or the command line.",
   ctaPrimary: "Download for macOS",
-  ctaSecondary: "View on GitHub",
   foss: "Free and open source, forever.",
+  release: "New in 1.1",
+  profiles: "Profiles",
+  automation: "CLI & AI agents",
 }
 
 export const githubStarLabel = "Star on GitHub"
 
-// The hero's click-to-copy Homebrew pill. The tap repo does not exist yet:
-// creating Rydersel/homebrew-tap with the candela cask is a recorded deploy
-// gate, because the command must work on the day the site does.
+// The hero's click-to-copy Homebrew command.
 export const brew: {
   cmd: string
   hint: string
@@ -70,7 +72,7 @@ export const navigation = {
 // deep sections tell them. Most visitors never scroll past this band, so it
 // has to be the whole app in miniature.
 export const glance: Array<{
-  id: "controls" | "sizes" | "setup" | "protection" | "checkup" | "more"
+  id: "controls" | "sizes" | "setup" | "protection" | "checkup" | "automation" | "more"
   title: string
   line: string
 }> = [
@@ -80,19 +82,24 @@ export const glance: Array<{
     line: "Dims an idle OLED and records where it gets lit.",
   },
   {
-    id: "checkup",
-    title: "Checkup",
-    line: "Checks for defects and records what it found.",
-  },
-  {
     id: "controls",
     title: "Controls",
-    line: "Brightness, volume and contrast from your keys.",
+    line: "Switch profiles or adjust a single display.",
+  },
+  {
+    id: "automation",
+    title: "Automation",
+    line: "Let screens sleep while builds and AI agents run.",
   },
   {
     id: "sizes",
     title: "Sizes",
     line: "Every sharp HiDPI size macOS does not list.",
+  },
+  {
+    id: "checkup",
+    title: "Checkup",
+    line: "Checks for defects and records what it found.",
   },
   {
     id: "setup",
@@ -102,29 +109,38 @@ export const glance: Array<{
   {
     id: "more",
     title: "And more",
-    line: "Virtual displays, HDR, mirroring, arrangement and shortcuts.",
+    line: "Custom indicators, favorite sizes, HDR and virtual displays.",
   },
 ]
 
 export type ProofItem = { title: string; body: string }
 
-export const controls: { h2: string; lead: string; proofs: ProofItem[] } = {
+export const controls = {
   h2: "Every control, for every display.",
-  lead: "Candela treats external displays like the built-in one: brightness, volume, contrast and mute from the menu bar or the keys you already use.",
-  proofs: [
-    {
-      title: "Everyday controls",
-      body: "Control every panel from one menu, with native brightness wherever the display supports it.",
-    },
-    {
-      title: "Verified at the display",
-      body: "Candela checks what the monitor actually did instead of trusting an acknowledgement.",
-    },
-    {
-      title: "HDR-aware",
-      body: "Switch HDR in one click and see why a control is unavailable.",
-    },
-  ],
+  lead: "Adjust brightness, volume and contrast from the menu bar or keyboard. Candela checks what the monitor actually did and explains when HDR blocks a control.",
+}
+
+export const profiles = {
+  title: "One shortcut for the whole desk.",
+  body: "Save a display profile for each part of your day. Dim just your laptop for the evening, or change every display at once. Switch from the menu bar or with a keyboard shortcut.",
+  detail: "Choose which settings to save for each display, from brightness and volume to resolution and refresh rate. Undo brings back your previous settings.",
+  link: "How to save a profile",
+  watch: "Watch full size",
+  example: "Example display profiles",
+}
+
+export const automation = {
+  h2: "Let your displays sleep while your Mac works.",
+  lead: "Keep your Mac awake for an overnight build or an AI coding agent. Candela releases its hold when the job finishes or your time limit runs out.",
+  command: "candela awake --max 8h -- make build",
+  setup: "In Settings → Automation, install the command line tool and choose what local programs can do. Add the AI agent skill in one click without granting extra access.",
+  guide: "Set up an overnight job",
+  skill: "Read the skill on GitHub",
+  example: "Website build in Candela’s Automation settings",
+  running: "Running",
+  finished: "Finished",
+  activeCaption: "The website build keeps the Mac awake. The displays can sleep.",
+  finishedCaption: "The build finished before the deadline. Candela released its hold.",
 }
 
 export const sizes: { h2: string; lead: string; proofs: ProofItem[] } = {
@@ -283,28 +299,40 @@ export const more: {
   h2: "And the rest of the toolbox.",
   items: [
     {
-      title: "Virtual displays",
-      body: "Create a display that is not physically there, for a headless Mac or for testing.",
-    },
-    {
-      title: "Dim past the hardware minimum",
-      body: "When a monitor reaches its lowest hardware setting, Candela can keep dimming in software, all the way to black.",
-    },
-    {
-      title: "Keep every display in sync",
-      body: "Adjust every display together or keep external panels matched to the built-in display automatically.",
-    },
-    {
-      title: "Mirroring, arrangement, rotation and refresh rate",
-      body: "Mirror, rearrange and rotate displays, then choose their refresh rates without opening System Settings.",
-    },
-    {
-      title: "Keep Display Awake",
-      body: "Prevent display sleep from the menu bar for a chosen duration, until a custom end time, or until you turn it off.",
+      title: "On-screen indicators",
+      body: "Preview brightness and volume indicators in Settings. Pick a classic macOS box, a ring, a vertical bar or an Island that wraps around the notch.",
     },
     {
       title: "Keyboard shortcuts",
-      body: "Put brightness, volume and mute on the keys you choose, including a keyboard Apple never made.",
+      body: "Set your own brightness, volume and mute keys. Aim brightness at the display under the pointer, the active window’s display or all displays. Toggle HDR on the external monitor under the pointer.",
+    },
+    {
+      title: "Brightness and sliders",
+      body: "Match external displays to your laptop, dim below the hardware minimum, or set all displays together. Show percentages and snap sliders to quarter stops.",
+    },
+    {
+      title: "Favorite resolutions",
+      body: "Star a size and refresh rate to put it at the top of that display’s menu. Candela checks the signal after a switch and lets you keep or revert the change.",
+    },
+    {
+      title: "Saved display layouts",
+      body: "Drag displays into position, rotate a monitor, choose the main screen or set up mirroring. Candela can restore positions and rotations when you reconnect.",
+    },
+    {
+      title: "Virtual displays",
+      body: "Create a screen at a custom size for a headless Mac or test a layout without another monitor.",
+    },
+    {
+      title: "Keep Display Awake",
+      body: "Keep screens on for 15 minutes, through the end of a presentation or until you turn it off. An optional helper lets a MacBook keep working with the lid closed.",
+    },
+    {
+      title: "Pause OLED dimming",
+      body: "Pause dimming on one display for 15 minutes, an hour or until a time you choose. Panel hours and exposure tracking continue while dimming is paused.",
+    },
+    {
+      title: "Display diagnostics",
+      body: "See why a monitor refused a control, inspect the last failed resolution change and review a hardware report before sharing it.",
     },
   ],
 }
@@ -373,10 +401,10 @@ export const guides: {
 } = {
   kicker: "Candela",
   h1: "Guides",
-  lead: "What wears a panel, how to check a display for defects, and how to get the controls macOS leaves out. Written for anyone with a display on a Mac, whether or not they ever install Candela.",
+  lead: "Check a new monitor, look after an OLED, control brightness and let your screens sleep during overnight jobs on a Mac.",
   listLabel: "Guides",
   updated: "Updated",
-  tryPillars: ["Panel health", "Burn-in protection", "Monitor checkup", "Every control"],
+  tryPillars: ["Panel health", "Burn-in protection", "Display profiles", "CLI and automation"],
   more: "More guides",
 }
 

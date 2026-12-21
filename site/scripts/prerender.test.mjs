@@ -41,6 +41,7 @@ test('htmlToAgentMarkdown keeps page content and removes browser chrome', () => 
     <header><a href="#main">Skip to content</a></header>
     <main id="main">
       <nav><a href="#features">Features</a></nav>
+      <div data-web-only><button>Finished</button></div>
       <img src="data:image/svg+xml,decorative" alt="" />
       <h1>The display software Apple forgot to ship.</h1>
       <p>Protect your panel with <strong>measured care</strong>.</p>
@@ -59,6 +60,7 @@ test('htmlToAgentMarkdown keeps page content and removes browser chrome', () => 
   assert.match(markdown, /# The display software Apple forgot to ship\./)
   assert.match(markdown, /Protect your panel with \*\*measured care\*\*\./)
   assert.match(markdown, /brew install candela/)
+  assert.doesNotMatch(markdown, /Finished/)
   assert.match(markdown, /Adaptive dimming keeps moving content bright\./)
   assert.match(markdown, /\[View the source\]\(https:\/\/github\.com\/rydersel\/candela\)/)
   assert.doesNotMatch(markdown, /Skip to content|Copyright Candela|Features|data:image|click to copy|you move the window|<main/)

@@ -1,11 +1,15 @@
 # Everyday controls
 
-Temporary changes are how displays get left in the wrong state: a monitor kept
-awake all weekend, or OLED dimming switched off for a presentation and never
-switched back on. The controls on this page end on their own. Keep Awake holds
-the display on until a time you choose, a dimming pause lifts OLED care on one
-display without unenrolling it, and one optional shortcut switches HDR on the
-display under the pointer.
+## Adjust brightness across displays
+
+Open the menu bar and drag the slider under a display’s name to adjust
+its brightness. **All displays** shows the average for the included displays,
+so it moves when you change one of them. Drag **All displays** to set them
+to the same percentage.
+
+To switch between different levels for each display, save a
+[display profile](display-profiles.md). You can assign a keyboard shortcut
+to each profile.
 
 ## Keep display awake
 

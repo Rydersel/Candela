@@ -50,9 +50,34 @@
   animation: hero-copy-fade 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.hero-release {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.85rem;
+  margin-bottom: 1.5rem;
+  font-size: calc(var(--fs-small) * 1.1);
+}
+
+.hero-release strong {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.hero-release a {
+  padding-block: 0.65rem;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 32%, transparent);
+  text-underline-offset: 0.26em;
+}
+
+.hero-release a:hover {
+  color: var(--accent);
+}
+
 .hero-mark {
-  width: 44px;
-  margin: 0 auto 1.75rem;
+  width: 1.9rem;
   filter: drop-shadow(0 0 18px var(--hero-glow));
 }
 
@@ -107,6 +132,7 @@
 
 .hero-quiet {
   display: inline-flex;
+  gap: 0.45rem;
   align-items: center;
   padding: 0.78em 0.25em;
   color: var(--text-dim);
@@ -280,9 +306,14 @@
     padding-top: clamp(4rem, 10vh, 5.5rem);
   }
 
+  .hero-release {
+    column-gap: 0.55rem;
+    font-size: var(--fs-small);
+    margin-bottom: 1rem;
+  }
+
   .hero-mark {
-    width: 38px;
-    margin-bottom: 1.4rem;
+    width: 1.4rem;
   }
 
   .hero-sub {

@@ -3,6 +3,7 @@ import { Hero } from './components/Hero'
 import { Header } from './components/Header'
 import { GlanceBand } from './components/GlanceBand'
 import { SectionControls } from './components/SectionControls'
+import { SectionAutomation } from './components/SectionAutomation'
 import { SectionSizes } from './components/SectionSizes'
 import { SectionSetup } from './components/SectionSetup'
 import { SectionProtection } from './components/SectionProtection'
@@ -51,9 +52,10 @@ function LandingPage() {
         <Hero />
         <GlanceBand />
         <SectionProtection />
-        <SectionCheckup />
         <SectionControls />
+        <SectionAutomation />
         <SectionSizes />
+        <SectionCheckup />
         <SectionSetup />
         <SectionMore />
         <Trust />

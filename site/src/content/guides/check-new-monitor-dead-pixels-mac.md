@@ -2,7 +2,7 @@
 title: How to check a new monitor for dead pixels and uniformity on a Mac
 description: "Dead, stuck and hot pixels, backlight bleed and OLED uniformity: how to look, what makers accept, and how to do it with what macOS has."
 published: 2026-09-02
-updated: 2026-09-02
+updated: 2026-12-21
 checkedOn: macOS 26
 order: 20
 hero: /guides/img/header-check-new-monitor-dead-pixels-mac.svg
@@ -69,7 +69,7 @@ Going through the fields by eye catches an obvious defect. A fixed protocol adds
 
 [Candela](/) is a free, open-source macOS menu-bar app, and its Checkup is that protocol. It shows black, red, green, blue, 7% grey, 50% grey, a gradient and white, in that order, each field capped at 20 seconds (white at 10) and shown at most three times. Before the fields it tells you it will plant one small mark at a position it will not reveal, and asks you to click it when you see it, so the report can say how sensitive your eyes were. If the first mark is not found the field is shown again with a larger one, and if an 8 pixel mark is missed as well, the colour fields are recorded as inconclusive rather than clean.
 
-![A finished checkup report, one line per check, each line saying how the result was known: observed, refused, not observed, or self-reported.](/guides/img/checkup-report.webp "A finished Checkup report in Candela: one line per check, each graded by how the result was known.")
+![A saved checkup in Health shows observed refresh rates and explains which checks HDR blocked.](/guides/img/checkup-report.webp "Open Health to review past checkups for a display. Each result says how Candela obtained it.")
 
 Every claim in the report is graded as observed, refused (the display was asked and said no), not observed, self-reported (what the display claims about itself) or inconclusive. There is no overall pass or fail, and it does not certify a panel. The report stays on your Mac and exports as a file carrying a hash of its own contents; nothing is uploaded. The flow is documented in [how Checkup works](https://github.com/Rydersel/Candela/blob/main/docs/guide/checkup.md).
 

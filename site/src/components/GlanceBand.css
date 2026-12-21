@@ -1,6 +1,6 @@
-/* The features at a glance: six beats sitting on one continuous rail that
+/* The features at a glance: seven beats sitting on one continuous rail that
    runs the full viewport width, entering from one edge and leaving by the
-   other. Explicitly not cards: no boxes, no surfaces, one line and six
+   other. Explicitly not cards: no boxes, no surfaces, one line and seven
    stations on it. */
 
 .glance {
@@ -17,8 +17,8 @@
 .glance-loop {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 1.75rem;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1.4rem;
   max-width: 78rem;
   margin: 0 auto;
 }
@@ -94,7 +94,7 @@
   box-shadow: 0 0 12px 2px var(--rail-glow);
 }
 
-/* Six beats need more room than four did, so the band turns vertical earlier:
+/* The band turns vertical on smaller screens:
    same rail, same stations, read top to bottom. */
 @media (max-width: 1100px) {
   .glance {

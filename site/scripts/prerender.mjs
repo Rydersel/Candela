@@ -17,7 +17,7 @@ export function htmlToAgentMarkdown(html) {
     description.textContent = visual.getAttribute('aria-label')
     visual.replaceWith(description)
   }
-  for (const element of main.querySelectorAll('nav, [aria-hidden="true"], img[alt=""], button[disabled]')) {
+  for (const element of main.querySelectorAll('nav, [data-web-only], [aria-hidden="true"], img[alt=""], button[disabled]')) {
     element.remove()
   }
   for (const button of main.querySelectorAll('button')) {
@@ -124,7 +124,7 @@ export function termsMetadata(html) {
 }
 
 const guidesIndexTitle = 'Guides | Candela'
-const guidesIndexDescription = 'Guides to looking after a display on a Mac: what wears a panel, how to check one for defects, and how to get the controls macOS leaves out.'
+const guidesIndexDescription = 'Guides to looking after Mac displays, checking for defects, adjusting brightness and letting screens sleep during overnight jobs.'
 
 export function guidesIndexMetadata(html) {
   return pageMetadata(html, { title: guidesIndexTitle, description: guidesIndexDescription, path: '/guides/' })

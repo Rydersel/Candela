@@ -1,11 +1,19 @@
 {
+  "/guides/img/social-overnight.png": {
+    "width": 1200,
+    "height": 630
+  },
+  "/guides/img/overnight.svg": {
+    "width": 1400,
+    "height": 560
+  },
   "/guides/img/heat-map.webp": {
     "width": 560,
-    "height": 568
+    "height": 567
   },
   "/guides/img/display-hdr.webp": {
     "width": 1600,
-    "height": 1172
+    "height": 1162
   },
   "/guides/img/oled-care-display.webp": {
     "width": 1600,
@@ -13,11 +21,11 @@
   },
   "/guides/img/menu-bar-panel.webp": {
     "width": 280,
-    "height": 576
+    "height": 647
   },
   "/guides/img/checkup-report.webp": {
     "width": 1280,
-    "height": 938
+    "height": 930
   },
   "/guides/img/header-oled-burn-in-mac.svg": {
     "width": 1400,

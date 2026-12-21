@@ -3,7 +3,6 @@
 Use **Profiles** above the brightness sliders to save a setup like “Desk” or
 “Evening”. Pick which settings to remember for each display. For example,
 lower brightness on both external monitors and volume on just one.
-Existing brightness profiles keep working as saved.
 
 ## Save your first profile
 
@@ -17,9 +16,9 @@ Existing brightness profiles keep working as saved.
    **Read levels** to check the selected monitors without changing them.
 4. Choose **Save Profile**. Saving leaves your displays unchanged.
 
-If a display disconnects while you’re editing, Candela keeps your choices.
-Reconnect it to save its current values, or choose **Remove from profile**
-to finish with the other displays.
+If a display disconnects while you’re editing, reconnect it to save its
+current values or choose **Remove from profile** to finish with the other
+displays.
 
 **Display mode** saves the current [resolution](resolutions.md), scale and
 refresh rate together. For example, you can save a 120 Hz mode for gaming

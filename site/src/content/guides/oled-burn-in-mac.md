@@ -2,7 +2,7 @@
 title: How to prevent OLED burn-in on a Mac
 description: "What actually wears an OLED on a Mac desktop, the macOS settings that slow burn-in, what the monitor does on its own, and where software fills the gap."
 published: 2026-09-02
-updated: 2026-09-02
+updated: 2026-12-21
 checkedOn: macOS 26
 order: 10
 hero: /guides/img/header-oled-burn-in-mac.svg
@@ -15,7 +15,7 @@ Burn-in on an OLED can be slowed a great deal but never prevented: the pixels ma
 
 Every pixel on an OLED is its own light source, and it fades as it is driven. Brighter and longer means more fading. If the whole panel faded at the same rate you would never notice: even wear is invisible wear. What people call burn-in is uneven wear, and it takes the shape of whatever sat still while the rest of the picture moved.
 
-![The Heat Map window: a purple-to-amber map of one ultrawide OLED, brightest toward the left edge, with the hottest area marked at 2.4 times the display's average.](/guides/img/heat-map.webp "Candela's Heat Map for one ultrawide OLED after 189 hours on a Mac, measured one reading a minute. The hottest area, marked at the left edge, has been lit 2.4 times as much as the panel's average.")
+![The Heat Map window: a purple-to-amber map of one ultrawide OLED, brightest toward the left edge, with the hottest area marked at 1.9 times the display's average.](/guides/img/heat-map.webp "Candela's Heat Map for one ultrawide OLED after 243 hours on a Mac, measured one reading a minute. The hottest area, marked at the left edge, has been lit 1.9 times as much as the panel's average.")
 
 On a Mac, that list is short and predictable:
 
@@ -73,11 +73,13 @@ The monitor's firmware is working blind: it sees a video signal and nothing else
 - Ease down areas that stay bright and unchanged while you work.
 - Keep a record of where the panel has actually been lit, so the pattern of wear is something you can look at rather than something you find out about later.
 
-[Candela](/) is a free, open-source Mac app that does each of these. Its dimming is a dark overlay drawn over the display: the monitor's own brightness setting is never touched, and any key or click brings the picture straight back. Enrolling a display applies the recommended settings, which are dim to 50% after 5 idle minutes, dim while the screen is locked, and count hours of use. One setting is deliberately not in that set: automatic dimming of static regions is off by default and requires both measurement switches on the Health pane, because it is the only one that changes the screen while you are looking at it.
+[Candela](/) is a free, open-source Mac app that does each of these. Open **Settings → OLED Care**, select a display and enrol it. By default, Candela counts hours of use, dims to 50% after five idle minutes and dims while the screen is locked. Idle dimming uses a dark overlay. On the lock screen, Candela temporarily adjusts brightness and restores it when you return.
 
-The record behind all of it stays on the Mac. Measurement reduces the screen to a coarse grid of mean brightness, and no image is stored; it needs Screen Recording, which is optional. Without that permission the record is which app held which region of the display and for how long, taken from window geometry rather than from the picture. The full how-to is [the OLED care page in the app's documentation](https://github.com/Rydersel/Candela/blob/main/docs/guide/oled-care.md).
+![OLED Care shows the enrolled MAG 341C OLED with 243 hours of use and a small heat map beside a second display that is not enrolled.](/guides/img/oled-care-display.webp "Choose a display in OLED Care to set up measurement and dimming for that screen.")
 
-![An OLED care page for one display: the enrolment switch on, a small heat map, 189 hours of use, measurement running, the hottest area at 2.4 times average, display time by app, and the dimming schedule.](/guides/img/oled-care-display.webp "The same display's OLED Care page in Candela: hours of use, the hottest area, which apps held the screen and for how long, and when it dims.")
+Automatic dimming of static regions is off by default. To use it, turn on both measurement switches on that display’s **OLED Care** page and allow Screen Recording. **Health** shows a summary and links to the heat map.
+
+The record stays on your Mac. Candela reduces each sample to a coarse grid of brightness values and discards the image. Without Screen Recording, it can still use window positions to track which apps occupied each area and for how long. [Learn how OLED Care measures exposure](https://github.com/Rydersel/Candela/blob/main/docs/guide/oled-care.md).
 
 ## What none of this does
 
