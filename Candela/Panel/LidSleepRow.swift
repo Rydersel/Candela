@@ -11,7 +11,8 @@ struct LidSleepRow: View {
         Text("Keep awake with lid closed")
           .accessibilityHidden(true)
         Spacer(minLength: 0)
-        Toggle("", isOn: Binding(get: { includesLid }, set: setIncluded))
+        // Passing the isolated setter directly crashes Swift 6.3 during code generation.
+        Toggle("", isOn: Binding(get: { includesLid }, set: { setIncluded($0) }))
           .labelsHidden()
           .toggleStyle(.switch)
           .controlSize(.mini)
