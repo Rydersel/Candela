@@ -69,7 +69,8 @@ struct ProfileShortcutTests {
     #expect(library.shortcuts.assignments.isEmpty)
   }
 
-  @Test func safeModeDoesNotArmAnExistingShortcut() throws {
+  @Test(arguments: [false, true])
+  func safeModeLeavesShortcutsUnarmedAndFreesThemOnRemoval(reset: Bool) throws {
     let app = model(safe: true)
     let saved = try save(app)
     let owner = KeyboardShortcuts.Name.profile(saved.id)
@@ -82,6 +83,9 @@ struct ProfileShortcutTests {
     KeyboardShortcuts.setShortcut(chord, for: owner)
     app.profiles.shortcuts.restore(in: app)
     #expect(app.profiles.shortcuts.assignments.isEmpty)
+    if reset { app.profiles.reset() } else { try app.profiles.delete(id: saved.id) }
+    #expect(KeyboardShortcuts.getShortcut(for: owner) == nil)
+    #expect(ShortcutAssignments.validate(chord, for: nil, profiles: []) == .allow)
     #expect(ProfileShortcuts.target(saved.id, pressed: chord, in: app) == nil)
   }
 

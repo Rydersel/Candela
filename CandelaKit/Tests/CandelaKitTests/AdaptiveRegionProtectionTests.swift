@@ -232,6 +232,15 @@ struct AdaptiveRegionProtectionTests {
     #expect(!protection.needsInputTracking && !protection.isRestoringWindows)
   }
 
+  @Test func geometryIsNeededOnlyWhileARecentSampleCanNominateRegions() {
+    #expect(!AdaptiveRegionProtection().hasFreshSample(at: start))
+    let protection = warmed()
+    #expect(!protection.hasFreshSample(at: start.addingTimeInterval(299)))
+    #expect(protection.hasFreshSample(at: start.addingTimeInterval(300)))
+    #expect(protection.hasFreshSample(at: start.addingTimeInterval(390)))
+    #expect(!protection.hasFreshSample(at: start.addingTimeInterval(391)))
+  }
+
   @Test func staleEvidenceEndsTheReturnCadenceAndWithholdsTheMask() {
     let windows = [WindowSnapshot(windowID: 1, ownerPID: 7, ownerName: "Editor",
       bounds: CGRect(x: 0, y: 0, width: 2400, height: 1000), layer: 0)]

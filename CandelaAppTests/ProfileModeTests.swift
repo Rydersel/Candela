@@ -31,6 +31,8 @@ struct ProfileModeTests {
     let profile = try library.save(name: "Work", selections: ["desk": [.brightness, .mode]], sources: [source])
     let copy = ProfileLibrary(defaults: defaults)
     #expect(copy.profiles == [profile])
+    #expect(copy.includesMode(for: "desk"))
+    #expect(!copy.includesMode(for: "other"))
     #expect(copy.match(sources: [source]) == profile)
     #expect(profile.displayCount == 1)
     let data = try #require(defaults.data(forKey: ProfileLibrary.storageKey))
@@ -116,6 +118,19 @@ struct ProfileModeTests {
     func run() async throws -> ProfileResult {
       try await apply.apply(profile, in: model, automation: false) { _ in false }
     }
+  }
+
+  @Test func aMonitorChangeDuringReviewStopsBeforeTheFirstModePreview() async {
+    let rig = Rig()
+    await #expect(throws: AutomationError.self) {
+      try await rig.apply.apply(rig.profile, in: rig.model, automation: false, reviewRequested: true) { _ in
+        rig.level = 35
+        return true
+      }
+    }
+    #expect(rig.events.isEmpty)
+    #expect(!rig.fast)
+    #expect(!rig.apply.canUndo)
   }
 
   @Test func modeIsConfirmedBeforeBrightnessAndUndoAlsoPreviews() async throws {

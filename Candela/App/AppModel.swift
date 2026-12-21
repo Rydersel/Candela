@@ -322,6 +322,7 @@ final class AppModel {
   let lidSleep: LidSleepController?
   var keepAwakeEndTime: Date? { lidSleep?.deadline ?? keepAwake.expiresAt }
   var isKeepAwakeOn: Bool { keepAwake.isOn || lidSleep?.isOn == true }
+  var hasAwakeHold: Bool { isKeepAwakeOn || !sessions.active.isEmpty }
   @ObservationIgnored private(set) lazy var endTimePicker = EndTimePicker()
 
   /// Displays Candela creates. In-process ownership is what makes a
@@ -828,8 +829,7 @@ final class AppModel {
     if let lidSleep {
       self.keepAwake.onExpiry = { [weak lidSleep] hold in
         // The helper expires independently, even when the menu is closed.
-        guard let lidSleep, lidSleep.isOn else { return }
-        lidSleep.refresh(keepAwake: hold)
+        lidSleep?.displayTimerExpired(hold)
       }
     }
     self.discoverDisplays = discoverDisplays
@@ -1456,6 +1456,15 @@ final class AppModel {
   /// Externals only, on their DDC or native HDR leg. Polling starts after the
   /// queued restores finish, so an old dim cannot be mistaken for a user change.
   func recoverInterruptedDims() async {
+    await restoreInterruptedDims()
+    hasCompletedLaunchBrightnessRecovery = true
+    restartPoller()
+  }
+
+  /// On rediscovery a surviving marker can also belong to a lock dim that
+  /// ended while writes were suspended, or a panel unplugged while dimmed.
+  /// Reapply the current slider value through the freshly bound writer.
+  private func restoreInterruptedDims(afterDiscoveryIn epoch: UInt64? = nil) async {
     let recoveryDisplays = displays
     let evaluated = recoveryDisplays.count
     var reasserted = 0
@@ -1464,8 +1473,14 @@ final class AppModel {
       .map(\.display.persistenceKey))
     // Twins share a marker, but each has its own wire. Snapshot before any
     // clearing so discovery order cannot decide which one gets recovered.
-    let markedKeys = Set(recoveryDisplays.map(\.display.persistenceKey)).filter {
+    var markedKeys = Set(recoveryDisplays.map(\.display.persistenceKey)).filter {
       DisplayPrefs(persistenceKey: $0, safeMode: safeMode).temporaryDimEngaged
+    }
+    if epoch != nil {
+      // A live dim shares its marker with any indistinguishable twins.
+      // Rediscovery must not write through that dim on every menu close.
+      markedKeys.subtract(liveDimKeysAtStart)
+      guard !markedKeys.isEmpty else { return }
     }
     var keysToClear: Set<String> = []
     for state in recoveryDisplays {
@@ -1493,7 +1508,12 @@ final class AppModel {
     // through the drain so opening a surface cannot adopt the old native value.
     var failedKeys: Set<String> = []
     for (key, controller) in recovering {
-      if await controller.drainPendingWrites() {
+      let applied = if epoch != nil {
+        await controller.waitForAppliedWrites()
+      } else {
+        await controller.drainPendingWrites()
+      }
+      if applied {
         reasserted += 1
         restoreLog.info("""
           interrupted dim recovery applied on display \
@@ -1510,6 +1530,7 @@ final class AppModel {
     // A recovered twin cannot consume the signal a still-live dim needs if
     // this process crashes next. Retain departed controllers too: a dim can
     // begin while the drain is suspended, then disappear from discovery.
+    if let epoch, !displayManager.isEpochCurrent(epoch) { return }
     let liveDimKeys = liveDimKeysAtStart.union((recoveryDisplays + displays)
       .filter { $0.controller.temporaryDimFactor != nil }
       .map(\.display.persistenceKey))
@@ -1522,8 +1543,6 @@ final class AppModel {
       interrupted dim pass: \(evaluated, privacy: .public) evaluated, \
       \(reasserted, privacy: .public) reasserted
       """)
-    hasCompletedLaunchBrightnessRecovery = true
-    restartPoller()
   }
 
   /// One write-restore pass: every duplicate memo reset FIRST, then re-write
@@ -1868,6 +1887,12 @@ final class AppModel {
     // controller already seeded from the same read at init). That read is native,
     // not DDC, so it is ungated under safe mode.
     await builtIn?.controller.refreshFromHardware()
+    // The marker guarded the reads above. Recover only once discovery
+    // identifies the panel and its wire, before native polling resumes.
+    if hasCompletedLaunchBrightnessRecovery, !safeMode, !isResetting,
+       ready, displayManager.isEpochCurrent(epoch) {
+      await restoreInterruptedDims(afterDiscoveryIn: epoch)
+    }
     if ready && displayManager.isEpochCurrent(epoch) { discoveryEpoch = epoch }
     restartPoller()
     // Drop verdicts for departed displays: a replug hands out a fresh
@@ -2047,7 +2072,8 @@ final class AppModel {
           }
         },
         isConverging: { controller.isConvergingFromExternal() },
-        isExternal: externalIDs.contains(state.id)
+        isExternal: externalIDs.contains(state.id),
+        canRead: { controller.canPollNative(generation: $0) }
       )
     }
     let poller = BrightnessPoller(

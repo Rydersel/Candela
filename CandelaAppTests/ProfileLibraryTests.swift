@@ -8,6 +8,17 @@ struct ProfileLibraryTests {
     ProfileSource(key: key, name: "Monitor", level: level, visible: true, reason: reason)
   }
 
+  @Test func identicalDisplayNamesKeepTheirPickerNumbersAfterSaving() throws {
+    let sources = [source("a"), source("b", level: 65)]
+    let defaults = InMemoryDefaults()
+    let draft = ProfileDraft(sources)
+    try ProfileLibrary(defaults: defaults).save(name: "Work", selections: draft.selections, sources: sources)
+    let restored = try #require(ProfileLibrary(defaults: defaults).profiles.first)
+    #expect(restored.targets.map(\.name) == ["Monitor (1)", "Monitor (2)"])
+    #expect(restored.targets.allSatisfy { draft.names[$0.key] == $0.name })
+    #expect(Set(restored.targets.map(\.label)).count == 2)
+  }
+
   @Test func persistedProfilesUseStableKeysAndNames() throws {
     let defaults = InMemoryDefaults()
     let library = ProfileLibrary(defaults: defaults)

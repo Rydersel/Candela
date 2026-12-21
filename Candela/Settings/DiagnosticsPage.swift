@@ -568,7 +568,16 @@ struct DiagnosticsPage: View {
       ))
     }
 
-    if let report = model.displayModes.report(for: state.id) {
+    if let problem = model.displayModes.resolutionProblem(for: state.id) {
+      SettingsCardDivider()
+      VStack(alignment: .leading, spacing: 4) {
+        Text("Last resolution problem")
+        valueText(problem.description)
+          .font(.callout)
+          .fixedSize(horizontal: false, vertical: true)
+          .textSelection(.enabled)
+      }
+    } else if let report = model.displayModes.report(for: state.id) {
       SettingsCardDivider()
       LabeledContent("Last resolution problem") {
         valueText(DiagnosticsCopy.reapplyProblem(report.notice, app: AppInfo.productName))

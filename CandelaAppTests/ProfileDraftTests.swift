@@ -51,7 +51,7 @@ struct ProfileDraftTests {
     #expect(draft.selections == [second.key: [.contrast]])
     let library = ProfileLibrary(defaults: InMemoryDefaults())
     let saved = try library.save(name: "Work", selections: draft.selections, sources: [first, second])
-    #expect(saved.targets == [ProfileTarget(key: second.key, name: second.name, level: 42, control: .contrast)])
+    #expect(saved.targets == [ProfileTarget(key: second.key, name: "Reference (2)", level: 42, control: .contrast)])
   }
 
   @Test(arguments: [false, true])

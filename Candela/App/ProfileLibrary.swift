@@ -18,6 +18,11 @@ struct ProfileSource: Identifiable {
   var values: [ProfileControl: ProfileValue] = [:]
   var id: String { key }
 
+  func displayName(in sources: [ProfileSource], at index: Int) -> String {
+    let duplicate = sources.contains { $0.key != key && $0.name == name }
+    return duplicate ? "\(name) (\(index + 1))" : name
+  }
+
   func reading(_ control: ProfileControl) -> ProfileValue {
     if control == .brightness { return ProfileValue(level: level, reason: reason, known: known) }
     return values[control] ?? ProfileValue(level: nil, reason: "This setting is unavailable.", known: false)
@@ -133,6 +138,12 @@ final class ProfileLibrary {
 
   var savedControls: Set<ProfileControl> {
     Set(profiles.lazy.flatMap { $0.targets.map(\.control) })
+  }
+
+  func includesMode(for key: String) -> Bool {
+    profiles.contains { profile in
+      profile.targets.contains { $0.key == key && $0.control == .mode }
+    }
   }
 
   func prepareModes(in model: AppModel) {
@@ -305,12 +316,13 @@ final class ProfileLibrary {
     let unavailable = AutomationError("unavailable", "Check the selected displays and settings before saving.")
     var targets: [ProfileTarget] = []
     var remaining = selections
-    for source in sources where selections[source.key] != nil {
+    for (index, source) in sources.enumerated() where selections[source.key] != nil {
+      let label = source.displayName(in: sources, at: index)
       guard let controls = remaining.removeValue(forKey: source.key), !controls.isEmpty else { throw unavailable }
       for control in ProfileControl.allCases where controls.contains(control) {
         let reading = source.reading(control)
         guard reading.available else { throw unavailable }
-        targets.append(ProfileTarget(key: source.key, name: source.name, level: reading.level ?? 0,
+        targets.append(ProfileTarget(key: source.key, name: label, level: reading.level ?? 0,
                                      control: control, mode: reading.mode))
       }
     }
@@ -345,7 +357,7 @@ final class ProfileLibrary {
   }
 
   func reset() {
-    shortcuts.reset()
+    for profile in profiles { shortcuts.remove(profile.id) }
     defaults.removeObject(forKey: Self.storageKey)
     profiles = []
     unreadable = false

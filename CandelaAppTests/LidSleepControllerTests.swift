@@ -287,6 +287,30 @@ struct LidSleepControllerTests {
     #expect(announced == deadline)
   }
 
+  @Test(arguments: [false, true])
+  func approvalRespectsAShorterTimerChosenDuringSetup(expired: Bool) async throws {
+    let rig = Rig()
+    rig.keepAwake.start(for: 7200)
+    var approved = false
+    var finishApproval: (@MainActor (Bool) -> Void)?
+    let controller = LidSleepController(
+      serviceStatus: { approved ? .enabled : .requiresApproval }, register: {},
+      openApprovalSettings: { finishApproval = $0 },
+      send: { request, reply in reply(rig.response(to: request)) })
+
+    let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(),
+                         audioDevices: FakeAudio(), lidSleep: controller, keepAwake: rig.keepAwake)
+    await controller.setIncluded(true, keepAwake: model.keepAwake)
+    rig.keepAwake.start(for: 900)
+    let shortened = try #require(rig.keepAwake.expiresAt)
+    if expired { model.keepAwake.expireIfNeeded(at: shortened) }
+    approved = true
+    let finish = try #require(finishApproval)
+    finish(true)
+    #expect(rig.keepAwake.expiresAt == (expired ? nil : shortened))
+    #expect(rig.deadline == (expired ? nil : shortened))
+  }
+
   @Test func dismissingTheApprovalGuideDiscardsThePendingHold() async throws {
     let rig = Rig()
     var approved = false
@@ -468,6 +492,22 @@ struct LidSleepControllerTests {
     #expect(!rig.controller.isOn)
     #expect(rig.deadline == nil)
     #expect(rig.keepAwake.expiresAt == end)
+  }
+
+  @Test func failedLidRestoreKeepsTheMenuIndicatorActiveUntilRecovery() async {
+    let rig = Rig()
+    let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(),
+                         audioDevices: FakeAudio(), lidSleep: rig.controller, keepAwake: rig.keepAwake)
+    await rig.controller.setIncluded(true, keepAwake: rig.keepAwake)
+    rig.stopFailure = .restoreFailed
+    await rig.controller.endKeepAwake(rig.keepAwake)
+    #expect(!rig.keepAwake.isOn)
+    #expect(rig.controller.isRestoring)
+    #expect(model.hasAwakeHold)
+    rig.stopFailure = nil
+    rig.deadline = nil
+    rig.controller.refresh(keepAwake: rig.keepAwake)
+    #expect(!model.hasAwakeHold)
   }
 
   @Test func turningOffKeepAwakeEndsBothHolds() async {

@@ -173,7 +173,8 @@ enum ProfileSliderHardware {
     }
     let warning = prior == nil && !matches
       ? "Undo will skip this control because the previous level couldn’t be confirmed." : nil
-    return ProfileReading(prior: prior, matches: matches, warning: warning)
+    return ProfileReading(prior: prior, matches: matches, warning: warning,
+                          rawVolume: control == .volume ? register?.current : nil)
   }
 
   static func adoptMatch(_ control: ProfileControl, level: Int, state: AppModel.DisplayState) {
@@ -183,7 +184,7 @@ enum ProfileSliderHardware {
 
   static func write(
     _ control: ProfileControl, level: Int, state: AppModel.DisplayState, in model: AppModel,
-    restoringFrom applied: Int? = nil,
+    expectedVolume: UInt16? = nil,
     current: @escaping @MainActor () -> Bool
   ) async throws -> String {
     let value = try validate(control, level, state, model)
@@ -197,11 +198,11 @@ enum ProfileSliderHardware {
     }
     try check()
     if control == .volume {
-      // The final mute check also sees monitor-button edits made since
-      // Undo's inspection. Such an edit doesn't advance our slider revision.
+      // Monitor buttons bypass slider revisions. Compare the exact register
+      // even when there is no unique whole percentage for Undo.
       let register = try await read(control, state, mapping: mapping, check: check)
       try check()
-      if let applied, register?.current != mapping.raw(Double(applied) / 100) { return "skipped" }
+      if let expectedVolume, register?.current != expectedVolume { return "skipped" }
     }
     guard controller.submitProfileValue(value) else { throw changed }
     owned = revision(control, state: state)

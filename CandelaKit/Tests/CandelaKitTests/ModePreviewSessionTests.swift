@@ -932,6 +932,23 @@ extension ModePreviewSessionTests {
     #expect(await session.latestRecoveryCheck == nil)
   }
 
+  @Test func lateRevealedModeRequiresThePreviewedHandle() async {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let requested = distinctMode(2, width: 3008, height: 1692, provenance: .coreGraphicsServices)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 2)
+    _ = await session.begin(mode: requested, on: 7)
+    fake.current = distinctMode(3, width: 3008, height: 1692)
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    // Raw readback reports the revealed ID as a CoreGraphics mode.
+    fake.current = distinctMode(2, width: 3008, height: 1692)
+    #expect(await session.recheckRecovery(on: 7) == true)
+    #expect(await session.revert(PreviewedMode(displayID: 7, mode: requested)) == .reverted)
+  }
+
   @Test func timingThatDisappearsDuringApplyCannotVerifyALateLanding() async {
     let original = distinctMode(1, width: 1920, height: 1080)
     let target = distinctMode(2, width: 3008, height: 1692)

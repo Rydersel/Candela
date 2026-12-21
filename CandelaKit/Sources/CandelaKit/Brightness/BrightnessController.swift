@@ -402,6 +402,7 @@ public final class BrightnessController: PendingWireDraining {
   private struct EchoState: Sendable {
     var value: Double?
     var generation: UInt64 = 0
+    var nativeWrite: UInt64 = 0
     var nativeActive = false
     var converging = false
   }
@@ -942,14 +943,7 @@ public final class BrightnessController: PendingWireDraining {
     switch BrightnessPathPolicy.path(pathInputs(tuning: tuning)) {
     case .native:
       guard delivery.writesRegister else { return nil }
-      // Local native-leg write: record the expected echo at call time and invalidate
-      // any queued adoption.
-      echo.withLock { state in
-        state.value = value
-        state.generation += 1
-        state.converging = false
-      }
-      submitHardware(.native(Float(value)), applier: backends.applierNative)
+      submitNative(value)
       return nil
 
     case .software:
@@ -1051,6 +1045,17 @@ public final class BrightnessController: PendingWireDraining {
         readRegister: tuning.remapCodes.first ?? VCP.brightness, recordSuccess: recordQuitSuccess)
     } else { writer }
     return DDCCommandApplier(writer: wire, command: VCP.brightness, remapCodes: tuning.remapCodes)
+  }
+
+  private func submitNative(_ value: Double) {
+    let generation = issuedGeneration + 1
+    echo.withLock { state in
+      state.nativeWrite = generation
+      state.value = value
+      state.generation += 1
+      state.converging = false
+    }
+    submitHardware(.native(Float(value)), applier: backends.applierNative)
   }
 
   private func submitHardware(
@@ -2077,6 +2082,15 @@ public final class BrightnessController: PendingWireDraining {
     echo.withLock { ($0.value, $0.generation) }
   }
 
+  /// The new echo is visible before the write reaches hardware. A poll in
+  /// that gap would tag the old level with the new generation and sync it
+  /// to other displays, even if its callback runs after the write completes.
+  public nonisolated func canPollNative(generation: UInt64) -> Bool {
+    let slot = echo.withLock { $0 }
+    return slot.generation == generation && (role == .builtIn || slot.nativeActive)
+      && slot.nativeWrite <= coalescer.completedThrough()
+  }
+
   /// Poller gate: true only when the native path is active AND any HDR settle window
   /// has completed. Constitutively true for role `.builtIn`, which is always on the
   /// native path and runs no HDR settle machinery.
@@ -2098,21 +2112,25 @@ public final class BrightnessController: PendingWireDraining {
 
   public func submissionMark() -> UInt64 { issuedGeneration &- retriedSubmissions }
 
-  public func drainPendingWrites() async -> Bool {
+  /// A wake restore belongs to one connection. If it misses that connection,
+  /// leave the marker for rediscovery instead of retrying on a different epoch.
+  public func waitForAppliedWrites() async -> Bool {
     // SNAPSHOT, never a re-read: `appliedThrough` is a suspension, and anything
     // submitted while it runs (a poller fan-out, a key, a dimming step) would
     // otherwise be compared against a generation nothing ever waited on. That
     // reads as a failure, retries a write that was never owed, and hands the
     // settle loop a false reason to decline the restore.
-    let first = issuedGeneration
-    await coalescer.waitUntilCompleted(through: first)
-    if await coalescer.appliedThrough() >= first { return true }
+    let generation = issuedGeneration
+    await coalescer.waitUntilCompleted(through: generation)
+    return await coalescer.appliedThrough() >= generation
+  }
+
+  public func drainPendingWrites() async -> Bool {
+    if await waitForAppliedWrites() { return true }
     guard let target = lastSubmittedTarget else { return false }
     retriedSubmissions &+= 1
     resubmit(target)
-    let second = issuedGeneration
-    await coalescer.waitUntilCompleted(through: second)
-    return await coalescer.appliedThrough() >= second
+    return await waitForAppliedWrites()
   }
 
   /// Re-issues a target the queue completed without applying, with the applier
@@ -2126,8 +2144,8 @@ public final class BrightnessController: PendingWireDraining {
     switch target {
     case .ddc:
       submitHardware(target, applier: brightnessApplier(tuning: prefs.tuning(for: .brightness)))
-    case .native:
-      submitHardware(target, applier: backends.applierNative)
+    case let .native(value):
+      submitNative(Double(value))
     }
   }
 
@@ -2348,7 +2366,14 @@ public final class BrightnessController: PendingWireDraining {
     temporaryDimFactor = nil
     lastAppliedSw = nil
     coalescer.resetDuplicateState()
+    let epoch = epochProvider()
+    let before = issuedGeneration
     applyPaths()
+    // Wake lifts the dim before the display manager reopens the wire. A
+    // register submission in that window completes without being applied.
+    // Keep blocking readback until rediscovery can restore the user's value.
+    // A software-only lift has already run inline and needs no wire.
+    guard issuedGeneration == before || isEpochCurrent(epoch) else { return }
     // After the submit, never before: clearing first widens the window where a
     // crash looks clean while the register is still down.
     //

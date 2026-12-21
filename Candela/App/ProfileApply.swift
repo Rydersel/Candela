@@ -110,6 +110,7 @@ final class ProfileApply {
     let state: State?
     let revision: Revision?
     var mode: DisplayMode?
+    var rawVolume: UInt16?
 
     mutating func skip(_ reason: String) {
       row = ProfilePlanRow(target: row.target, prior: row.prior, reason: reason, warning: nil, priorMode: row.priorMode)
@@ -265,13 +266,13 @@ final class ProfileApply {
     }
   }
 
-  private func submit(_ target: ProfileTarget, restoringFrom applied: Int?, on state: State, in model: AppModel,
+  private func submit(_ target: ProfileTarget, expectedVolume: UInt16?, on state: State, in model: AppModel,
                       allowed: @escaping @MainActor () -> Bool) async throws -> String {
     switch target.control {
     case .brightness: try await write(target.level, state, model, allowed)
     case .contrast, .volume:
       try await ProfileSliderHardware.write(target.control, level: target.level, state: state, in: model,
-                                            restoringFrom: applied, current: allowed)
+                                            expectedVolume: expectedVolume, current: allowed)
     case .mode: throw changed
     case .hdr: try await ProfileHDRHardware.write(target.level, to: state, in: model, current: allowed)
     }
@@ -305,6 +306,7 @@ final class ProfileApply {
       guard current(step, in: model) else { throw changed }
       let safe = reading.prior.map { target.control.range.contains($0) } == true
       let warning = reading.warning ?? (safe ? nil : "The previous value cannot be restored.")
+      result.steps[index].rawVolume = reading.rawVolume
       result.steps[index].row = ProfilePlanRow(
         target: target, prior: reading.prior, reason: nil, warning: reading.matches ? nil : warning,
         unchanged: reading.matches)
@@ -337,20 +339,28 @@ final class ProfileApply {
       guard !automation else { throw incomplete }
       guard await review(operation.plan) else { throw CancellationError() }
     }
-    if profile.includesModes {
-      return try await performWithModes(operation, profile: profile, reviewed: reviewed, in: model)
-    }
-    return try await withClaim(operation, in: model) {
-      // A monitor button can change a value while the review is open,
-      // without a corresponding event or slider edit in Candela.
+    // Recheck monitor-button edits before the first preview as well as
+    // before slider writes. A confirmed preview can outlive a later failure.
+    func validateReview() async throws {
       if reviewed {
         let fresh = try await preflight(operation, in: model)
-        guard fresh.plan.rows == operation.plan.rows else { throw changed }
+        guard fresh.plan.rows == operation.plan.rows,
+              fresh.steps.map(\.rawVolume) == operation.steps.map(\.rawVolume) else { throw changed }
       }
-      // Validate every eligible row again before even the first change.
       for step in operation.steps where step.row.reason == nil {
         guard current(step, in: model) else { throw changed }
       }
+    }
+    if profile.includesModes {
+      if reviewed && operation.steps.contains(where: {
+        $0.row.target.control == .mode && $0.row.reason == nil && !$0.row.unchanged
+      }) {
+        try await withClaim(operation, in: model) { try await validateReview() }
+      }
+      return try await performWithModes(operation, profile: profile, reviewed: reviewed, in: model)
+    }
+    return try await withClaim(operation, in: model) {
+      try await validateReview()
       history.removeAll()
       return try await perform(operation, profile: profile, in: model)
     }
@@ -368,7 +378,7 @@ final class ProfileApply {
     busy = true
     defer { busy = false }
     if targets.contains(where: { $0.control == .mode }) {
-      return try await performWithModes(operation, restoring: saved, reviewed: false, in: model)
+      return try await performWithModes(operation, restoring: saved, in: model)
     }
     return try await withClaim(operation, in: model) {
       history.removeAll()
@@ -406,6 +416,7 @@ final class ProfileApply {
     }
     let target = ProfileTarget(key: saved.applied.key, name: saved.applied.name, level: level,
                                control: saved.applied.control)
+    result.rawVolume = reading.rawVolume
     result.row = ProfilePlanRow(target: target, prior: saved.applied.level, reason: nil, warning: nil)
     return result
   }
@@ -441,7 +452,7 @@ final class ProfileApply {
           rows.append(ProfileOutcome(target: row.target, state: "unchanged", detail: nil))
           continue
         }
-        let status = try await submit(row.target, restoringFrom: saved?[index].applied.level,
+        let status = try await submit(row.target, expectedVolume: step.rawVolume,
                                       on: state, in: model) { [self] in
           (try? check(operation, in: model)) != nil
         }
@@ -457,6 +468,7 @@ final class ProfileApply {
           try check(operation, in: model)
         }
         if status == "skipped" {
+          if saved == nil { throw changed }
           rows.append(ProfileOutcome(target: row.target, state: status,
                                      detail: "The volume changed after applying the profile."))
           continue
@@ -573,7 +585,7 @@ extension ProfileApply {
   /// fresh claim. A refusal never advances to a subsequent display.
   private func performWithModes(
     _ initial: Snapshot, profile: DisplayProfile? = nil, restoring saved: [Restore]? = nil,
-    reviewed: Bool, in model: AppModel
+    reviewed: Bool = false, in model: AppModel
   ) async throws -> ProfileResult {
     var operation = initial
     var outcomes: [ProfileOutcome] = []
@@ -656,7 +668,9 @@ extension ProfileApply {
         }
         if saved == nil && !remaining.steps.isEmpty && (reviewed || !restores.isEmpty) {
           remaining = try await preflight(remaining, in: model)
-          guard remaining.plan.rows == otherIndices.map({ initial.steps[$0].row }) else { throw changed }
+          guard remaining.plan.rows == otherIndices.map({ initial.steps[$0].row }),
+                remaining.steps.map(\.rawVolume) == otherIndices.map({ initial.steps[$0].rawVolume })
+          else { throw changed }
         }
         try checkCompletedModes(live: true)
         let prior = saved.map { records in otherIndices.map { records[$0] } }

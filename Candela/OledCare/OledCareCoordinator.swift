@@ -171,6 +171,12 @@ final class OledCareCoordinator: CheckupCareHolding {
     /// controller so the disengage is driven by what we engaged, and a dim some
     /// future caller owns is never ended on our behalf.
     var lockDimEngaged = false
+
+    // A lock request can be skipped when no brightness path can deliver it.
+    var wearState: OledDimState {
+      engine.state == .lockDim && !lockDimEngaged ? .active : engine.state
+    }
+
     /// The dim-in fade, while it is still running. Cancelled by every path that
     /// ends the dim. Cancellation is the tidy half only: `endTemporaryDim`
     /// supersedes an in-flight ramp by token, so a step already suspended when
@@ -236,6 +242,26 @@ final class OledCareCoordinator: CheckupCareHolding {
   @ObservationIgnored private weak var model: AppModel?
   @ObservationIgnored private let overlay = OledOverlay()
   @ObservationIgnored private let lockObserver = LockStateObserver()
+  @ObservationIgnored private var arrivalLock = ArrivalLock()
+
+  /// Discovery can finish after the startup lock notification. Only replay
+  /// that edge until wake or password input has lifted the dim.
+  struct ArrivalLock {
+    private var idle: Double?
+
+    mutating func lock(at seconds: Double) { idle = seconds }
+    mutating func lift() { idle = nil }
+
+    mutating func observe(idleSeconds: Double) {
+      guard let idle else { return }
+      self.idle = idleSeconds < idle ? nil : idleSeconds
+    }
+
+    func seed(_ engine: inout IdleDimmingEngine) {
+      if let idle { engine.noteLock(idleSeconds: idle) }
+      else { engine.noteWake() }
+    }
+  }
   @ObservationIgnored private let focus = FocusSampler()
   /// Keyed by persistenceKey, created lazily and kept for the app's lifetime:
   /// hours are persistent facts about a panel, not about a connection.
@@ -415,11 +441,13 @@ final class OledCareCoordinator: CheckupCareHolding {
       // itself is input, and the engines must not read its falling idle counter
       // as input that arrived after the lock.
       let idleAtLock = OledCareSignalSources.systemIdleSeconds()
+      arrivalLock.lock(at: idleAtLock)
       for key in states.keys { states[key]?.engine.noteLock(idleSeconds: idleAtLock) }
       tick()
     }
     lockObserver.onUnlock = { [weak self] in
       guard let self else { return }
+      arrivalLock.lift()
       for key in states.keys { states[key]?.engine.noteUnlock() }
       tick()
     }
@@ -618,6 +646,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     // The epoch is global, so every old request is obsolete. Release their
     // reservations now, even if a compositor reply never comes back.
     exposureCapture.invalidateAll()
+    latestSamples.removeValue(forKey: persistenceKey)
     accumulators[persistenceKey] = ExposureAccumulator()
     ownerHours[persistenceKey] = OwnerHoursAccumulator()
     forgetWindowObservation(for: persistenceKey)
@@ -875,6 +904,7 @@ final class OledCareCoordinator: CheckupCareHolding {
   }
 
   private func systemDidWake() {
+    arrivalLock.lift()
     retryBatteryAt = nil
     // noteWake, never a rebuilt engine: a rebuilt engine has no idle floor and
     // would re-dim on the stale system idle counter, the defect the floor
@@ -951,10 +981,8 @@ final class OledCareCoordinator: CheckupCareHolding {
         if !existing.windowObservationEnabled { forgetWindowObservation(for: key) }
         states[key] = existing
       } else {
-        // On a relaunch behind the lock screen, discovery may finish after
-        // the initial lock callback. Give new engines the same lock edge.
         var engine = IdleDimmingEngine(config: config)
-        if lockObserver.isLocked { engine.noteLock(idleSeconds: OledCareSignalSources.systemIdleSeconds()) }
+        if lockObserver.isLocked { arrivalLock.seed(&engine) }
         states[key] = PerDisplay(
           engine: engine,
           unfocusedDimEnabled: prefs.oledUnfocusedDimEnabled,
@@ -1043,6 +1071,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     let idleSeconds = OledCareSignalSources.systemIdleSeconds()
     let assertionHeld = OledCareSignalSources.displaySleepAssertionHeld()
     let isLocked = lockObserver.isLocked
+    if isLocked { arrivalLock.observe(idleSeconds: idleSeconds) }
     let topology = model.mirrorTopology.topology()
     let now = SuspendingClock.now
     // Focus is sampled when an enrolled display wants unfocused or regional dim, at
@@ -1147,6 +1176,8 @@ final class OledCareCoordinator: CheckupCareHolding {
       if isSynthesis, newState == .suspended { synthesisPaused.insert(key) }
       if showingCheckupField, newState == .suspended { checkupPaused.insert(key) }
 
+      deliverLockDim(newState, into: &state, for: key, on: displayState)
+
       // Hours. SuspendingClock, not ContinuousClock: the delta must not book a
       // system-sleep span as awake panel time, and SuspendingClock does not
       // advance while the machine is suspended. Display sleep WITHOUT system
@@ -1180,9 +1211,9 @@ final class OledCareCoordinator: CheckupCareHolding {
           // anyway, so the wear tracker's `.suspended` slot books the
           // seconds a panel spends lit behind Candela's own mirror.
           wearTracker(for: key).noteTick(
-            dimState: newState,
+            dimState: state.wearState,
             effectiveLevel: Self.effectiveLevel(
-              state: newState, engine: state.engine,
+              state: state.wearState, engine: state.engine,
               brightness: displayState.controller.brightness),
             secondsSinceLastTick: elapsed)
         }
@@ -1254,7 +1285,6 @@ final class OledCareCoordinator: CheckupCareHolding {
           state.verifyAttempts += 1
         }
       }
-      deliverLockDim(newState, into: &state, for: key, on: displayState)
       render(newState, into: &state, on: id)
 
       states[key] = state
@@ -1638,7 +1668,7 @@ final class OledCareCoordinator: CheckupCareHolding {
       states[key]?.nominatedMask = nil
       return
     }
-    let now = Date()
+    let now = self.now()
     var protection = adaptiveProtection[key] ?? AdaptiveRegionProtection()
     protection.record(displayGrid: grid, cols: cols, rows: rows, through: transform,
                       observation: observation, at: now)
@@ -1814,6 +1844,15 @@ final class OledCareCoordinator: CheckupCareHolding {
       state.nominatedMask = nil
       return
     }
+    // A long sampling pause can leave an expired grid behind indefinitely.
+    // Stop enumerating windows until a fresh sample arrives.
+    let instant = self.now()
+    guard protection.hasFreshSample(at: instant) else {
+      adaptiveProtection.removeValue(forKey: key)
+      state.nominatedMask = nil
+      state.lastNominationRefreshAt = nil
+      return
+    }
     if state.takeNominationRefresh(at: now) {
       guard let transform = Self.transform(target) else {
         adaptiveProtection.removeValue(forKey: key)
@@ -1822,7 +1861,7 @@ final class OledCareCoordinator: CheckupCareHolding {
       }
       let windows = windowList(target.surface)
       var observer = observers[key] ?? WindowObserver()
-      let observation = observer.observe(windows, through: transform, at: Date())
+      let observation = observer.observe(windows, through: transform, at: instant)
       observers[key] = observer
       latestObservations[key] = observation
       latestWindows[key] = windows
@@ -1833,7 +1872,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     }
     state.nominatedMask = protection.nominate(
       observation: observation, exposure: accumulators[key]?.map ?? .empty,
-      activity: state.adaptiveActivity, windows: latestWindows[key] ?? [], at: Date())
+      activity: state.adaptiveActivity, windows: latestWindows[key] ?? [], at: instant)
     adaptiveProtection[key] = protection
   }
 
@@ -2047,7 +2086,7 @@ final class OledCareCoordinator: CheckupCareHolding {
     return context
   }
 
-  private func finishExposureCapture(_ sample: LuminanceSampler.Sample, request: CaptureRequest) {
+  func finishExposureCapture(_ sample: LuminanceSampler.Sample, request: CaptureRequest) {
     let key = request.key
     let current = request.target
     let id = current.panel

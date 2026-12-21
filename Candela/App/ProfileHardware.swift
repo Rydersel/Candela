@@ -5,6 +5,7 @@ struct ProfileReading {
   let prior: Int?
   let matches: Bool
   let warning: String?
+  var rawVolume: UInt16?
 }
 
 /// The caller owns display identity and operation lifetime. Only this adapter

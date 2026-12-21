@@ -470,18 +470,23 @@ enum DisplayCommands {
       prefEnabled: prefs.enableMuteUnmute, override: prefs.audioSinkOverride,
       muteSupport: model.muteSupport[key] ?? .unknown)
     let wasMuted = value.isMuted
+    let request: DDCValueController.AutomationRequest
     if action == .mute {
       guard let mute = flag(argument) else {
         throw AutomationError("invalid_arguments", "Use on or off for mute.")
       }
-      if mute != value.isMuted { value.toggleMute() }
+      request = .mute(mute)
     } else {
-      value.setValue(try percentage(argument, minimum: action == .volume ? 1 : 0))
+      request = .value(try percentage(argument, minimum: action == .volume ? 1 : 0))
     }
 
-    let mark = value.submissionMark()
-    await value.waitForPendingWrites()
+    let (mark, succeeded) = await value.writeForAutomation(request)
     guard current(), value.submissionMark() == mark, !controller.isHDREngaged else { throw changed }
+    guard succeeded else {
+      if wasMuted { value.reassertUnconfirmedMute() }
+      value.resetWriteMemo()
+      throw AutomationError("write_failed", "Couldn’t apply the monitor change.")
+    }
     if dedicated && (action == .mute || wasMuted) {
       let result: String
       do {

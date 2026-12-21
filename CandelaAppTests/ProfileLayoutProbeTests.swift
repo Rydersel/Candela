@@ -12,7 +12,7 @@ struct ProfileLayoutProbeTests {
     let directory = URL(fileURLWithPath: try #require(
       ProcessInfo.processInfo.environment["CANDELA_PROFILE_LAYOUT_DIR"]))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let names = ["Studio Display", "Reference", "Desk", "Editing and colour reference monitor",
+    let names = ["Studio Display", "Reference", "Reference", "Editing and colour reference monitor",
                  "Projector", "Side Display"]
     let levels = [80, 42, 57, 73, 30, 65]
     let discovery = ScriptedDiscovery()

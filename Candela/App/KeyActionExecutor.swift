@@ -144,8 +144,7 @@ final class KeyActionExecutor {
       // Contrast targets `.affected` like plain brightness (fork parity), with
       // the fallback BEFORE the isDisabled filter, so a resolved-but-disabled
       // display swallows the press instead of triggering it.
-      let resolved = pictureTargets()?.compactMap { id in model.displays.first { $0.id == id } } ?? []
-      let targets = resolved.isEmpty ? model.displays : resolved
+      let targets = Self.contrastTargets(pictureTargets(), externals: model.displays, builtIn: model.builtIn?.id)
       var stepped: [(state: AppModel.DisplayState, value: Double)] = []
       for state in model.keyEnabledStates(targets) {
         guard let newValue = state.contrast.step(isUp: isUp, isFine: isFine) else { continue }
@@ -344,6 +343,16 @@ final class KeyActionExecutor {
       return nil
     }
     return screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+  }
+
+  static func contrastTargets(
+    _ ids: [CGDirectDisplayID]?, externals: [AppModel.DisplayState], builtIn: CGDirectDisplayID?
+  ) -> [AppModel.DisplayState] {
+    let resolved = ids?.compactMap { id in externals.first { $0.id == id } } ?? []
+    // The built-in display resolves the target but has no contrast control.
+    // Its mirror set can still include external panels that do.
+    if let builtIn, ids?.contains(builtIn) == true { return resolved }
+    return resolved.isEmpty ? externals : resolved
   }
 
   /// Both brightness and contrast follow the live target picker. Nil means

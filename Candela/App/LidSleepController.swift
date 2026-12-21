@@ -16,10 +16,12 @@ final class LidSleepController {
   private struct StartIntent {
     let id = UUID()
     let keepAwake: KeepAwake
-    let existingDeadline: Date?
     let seconds: TimeInterval
 
-    var deadline: Date { existingDeadline ?? Date().addingTimeInterval(seconds) }
+    // Setup may stay open while the user shortens the timer.
+    @MainActor var deadline: Date {
+      keepAwake.expiresAt ?? Date().addingTimeInterval(seconds)
+    }
   }
 
   static let defaultDuration = KeepAwakeDuration.oneHour
@@ -291,7 +293,7 @@ final class LidSleepController {
       return
     }
 
-    let intent = StartIntent(keepAwake: keepAwake, existingDeadline: keepAwake.expiresAt,
+    let intent = StartIntent(keepAwake: keepAwake,
                              seconds: duration.seconds ?? Self.defaultDuration.seconds!)
     let status = serviceStatus()
     if status == .enabled {
@@ -402,6 +404,12 @@ final class LidSleepController {
         }
       }
     }
+  }
+
+  func displayTimerExpired(_ hold: KeepAwake) {
+    // Finishing setup after expiry must never start a new timer.
+    pendingStart = nil
+    if isOn { refresh(keepAwake: hold) }
   }
 
   func endKeepAwake(_ keepAwake: KeepAwake, completion: @escaping @MainActor () -> Void = {}) {

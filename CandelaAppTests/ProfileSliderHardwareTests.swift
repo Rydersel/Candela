@@ -201,6 +201,25 @@ struct ProfileSliderHardwareTests {
     }
   }
 
+  @Test(arguments: [5, 20])
+  func applyRespectsMonitorVolumeChangesAfterInspection(newVolume: Int) async throws {
+    let speaker = Speaker()
+    let state = display(using: speaker)
+    let key = state.display.persistenceKey
+    let source = ProfileSource(key: key, name: "Test", level: 70, visible: true, reason: nil,
+                               values: [.volume: .init(level: 30, reason: nil)])
+    let profile = DisplayProfile(id: UUID(), name: "Evening", targets: [
+      ProfileTarget(key: key, name: "Test", level: 20, control: .volume),
+    ])
+    let operation = ProfileApply(states: { _ in [state] }, sources: { _ in [source] })
+    await speaker.changeVolumeAfterNextRead(to: UInt16(newVolume))
+    let result = try await operation.apply(profile, in: model, automation: false) { _ in false }
+    #expect(!result.success)
+    #expect(!operation.canUndo)
+    #expect(await speaker.commands.isEmpty)
+    #expect(await speaker.read(command: VCP.audioSpeakerVolume)?.current == UInt16(newVolume))
+  }
+
   @Test func undoRespectsMonitorVolumeChangedBetweenInspectionAndFinalRead() async throws {
     let speaker = Speaker()
     let state = display(using: speaker)
@@ -266,10 +285,30 @@ struct ProfileSliderHardwareTests {
     let state = display()
     state.contrast.setValue(0.45)
     await state.contrast.waitForPendingWrites()
+    // Menu close rebinds the existing controller before presenting the editor.
+    state.contrast.rebind(writer: FakeDDCWriter(), panelIdentity: nil)
+    await state.contrast.refreshFromHardware()
     #expect(Hardware.level(.contrast, state: state) == 45)
     #expect(!Hardware.known(.contrast, state: state))
     Hardware.adoptMatch(.contrast, level: 45, state: state)
     #expect(Hardware.known(.contrast, state: state))
+  }
+
+  @Test func menuRefreshPreservesOnlySuccessfulEditsOnTheSameDisplay() async {
+    let state = display()
+    state.volume.setValue(0.3)
+    state.volume.rebind(writer: writer, panelIdentity: nil)
+    await state.volume.waitForPendingWrites()
+    #expect(Hardware.level(.volume, state: state) == 30)
+    #expect(!Hardware.known(.volume, state: state))
+    state.volume.rebind(writer: writer, panelIdentity: "replacement")
+    #expect(Hardware.level(.volume, state: state) == nil)
+
+    writer.writesSucceed = false
+    state.volume.setValue(0.4)
+    await state.volume.waitForPendingWrites()
+    state.volume.rebind(writer: writer, panelIdentity: "replacement")
+    #expect(Hardware.level(.volume, state: state) == nil)
   }
 
   @Test func revisionsTrackOnlyTheSelectedControl() async {

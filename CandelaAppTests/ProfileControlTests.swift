@@ -88,10 +88,12 @@ struct ProfileControlTests {
     #expect(model.profileApply.plan(profile, in: model).rows.first?.prior == 0)
     let applied = try await model.profileApply.apply(profile, in: model, automation: false) { _ in false }
     #expect(applied.success)
+    #expect(!state.controller.hasPendingBrightnessWrite)
     #expect(await hdr.writes == [true])
     #expect(await model.reconfigurationGate.holder == nil)
     let undone = try await model.profileApply.undo(in: model)
     #expect(undone.success)
+    #expect(!state.controller.hasPendingBrightnessWrite)
     #expect(undone.rows.first?.target.control == .hdr)
     #expect(await hdr.writes == [true, false])
     #expect(await model.reconfigurationGate.holder == nil)

@@ -5,6 +5,19 @@ import Testing
 
 @Suite("Contrast key targeting") @MainActor
 struct ContrastTargetingTests {
+  @Test func builtInFocusCannotRedirectContrastToUnrelatedMonitors() {
+    let screens = [TestFixtures.displayState(id: 91, persistenceKey: "left"),
+                   TestFixtures.displayState(id: 92, persistenceKey: "right")]
+    func targets(_ ids: [CGDirectDisplayID]?) -> [CGDirectDisplayID] {
+      KeyActionExecutor.contrastTargets(ids, externals: screens, builtIn: 1).map(\.id)
+    }
+    #expect(targets([1]).isEmpty)
+    #expect(targets([1, 91]) == [91])
+    #expect(targets(nil) == [91, 92])
+    #expect(targets([]) == [91, 92])
+    #expect(targets([99]) == [91, 92])
+  }
+
   @Test func followsBrightnessTargetChangesBetweenPresses() async throws {
     let leftKey = UUID().uuidString
     let rightKey = UUID().uuidString

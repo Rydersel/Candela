@@ -52,8 +52,13 @@ enum ProfileHDRHardware {
       current() && before == Revision(state) && refusal(state, in: model) == nil
     }
     if case let .refused(message) = outcome { throw AutomationError("hdr_refused", message) }
-    guard !Task.isCancelled, state.controller.isHDREngaged == (level == 1),
-          await model.hdrToggling.observedHDREnabled(displayID: state.id) == (level == 1)
+    // Switching brightness paths submits a final write. Keep the profile
+    // claim until it drains so an immediate Undo can inspect the display.
+    let switched = Revision(state)
+    await state.controller.waitForPendingWrites()
+    guard !Task.isCancelled, switched.active == (level == 1),
+          await model.hdrToggling.observedHDREnabled(displayID: state.id) == (level == 1),
+          switched == Revision(state)
     else { return "unverified" }
     return "applied"
   }

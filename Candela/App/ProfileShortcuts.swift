@@ -70,12 +70,10 @@ final class ProfileShortcuts {
   }
 
   func remove(_ id: UUID) {
-    guard assignments.removeValue(forKey: id) != nil else { return }
-    KeyboardShortcuts.removeHandler(for: .profile(id))
+    // Safe Mode leaves stored shortcuts unarmed. Deletion still frees them.
+    if assignments.removeValue(forKey: id) != nil {
+      KeyboardShortcuts.removeHandler(for: .profile(id))
+    }
     KeyboardShortcuts.setShortcut(nil, for: .profile(id))
-  }
-
-  func reset() {
-    for id in Array(assignments.keys) { remove(id) }
   }
 }

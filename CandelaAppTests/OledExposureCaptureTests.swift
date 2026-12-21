@@ -1,3 +1,4 @@
+import AppKit
 import CandelaKit
 import CoreGraphics
 import Foundation
@@ -186,6 +187,22 @@ struct OledExposureCaptureTests {
     await rig.run([request])
     #expect(rig.startedDisplays.isEmpty)
     #expect(rig.maps.isEmpty)
+  }
+
+  @Test func deletingHistoryClearsOnlyThatDisplaysLastReading() throws {
+    let rig = CaptureRig()
+    let first = try #require(rig.reserve(UUID().uuidString, panel: 0xFFFF_FF01))
+    let second = try #require(rig.reserve(UUID().uuidString, panel: 0xFFFF_FF02))
+    _ = NSApplication.shared
+    let care = OledCareCoordinator(wallpaper: WallpaperLuminanceSource(wallpaperURL: { _ in nil }),
+                                   windowList: { _ in [] }, exposureCapture: rig.pipeline)
+    defer { care.clearExposureHistory(for: second.key) }
+    care.finishExposureCapture(Self.sample, request: first)
+    care.finishExposureCapture(Self.sample, request: second)
+    #expect(care.latestSample(for: first.key) != nil)
+    care.clearExposureHistory(for: first.key)
+    #expect(care.latestSample(for: first.key) == nil)
+    #expect(care.latestSample(for: second.key) != nil)
   }
 
   enum HistoryReset: CaseIterable { case deleteHistory, resetSettings }

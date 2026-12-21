@@ -196,9 +196,28 @@ struct FreshnessReadInFlightTests {
     if refresh { await controller.refreshFromHardware() } else { controller.syncFromNativeBeforeStep() }
     #expect(controller.brightness == 0.5)
 
+    // A poll started after submission can see the old level with the new
+    // generation. Its callback may arrive even after the write has landed.
+    let samples = OSAllocatedUnfairLock(initialState: [Double]())
+    let poll = BrightnessPoller(
+      targets: [.init(displayID: 7, expected: { controller.expectedNative() },
+                      isNativeActive: { controller.isNativeActive() },
+                      adopt: { value, _ in samples.withLock { $0.append(value) } },
+                      isConverging: { false }, isExternal: false,
+                      canRead: { controller.canPollNative(generation: $0) })],
+      read: { _ in hardware.withLock { Double($0) } }, isEpochCurrent: { true },
+      isSyncEnabled: { true }, isSurfaceVisible: { false })
+    _ = await poll.pollOnce()
+    #expect(samples.withLock { $0.isEmpty })
+    let slot = controller.expectedNative()
+    #expect(!controller.canPollNative(generation: slot.generation))
+
     // The positive control: once the queue is empty the same read is taken.
     await applier.release()
     await controller.waitForPendingWrites()
+    #expect(controller.canPollNative(generation: slot.generation))
+    _ = await poll.pollOnce()
+    #expect(samples.withLock { $0 } == [0.75])
     if refresh { await controller.refreshFromHardware() } else { controller.syncFromNativeBeforeStep() }
     #expect(controller.brightness == 0.75)
   }

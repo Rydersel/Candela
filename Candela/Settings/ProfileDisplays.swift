@@ -26,8 +26,7 @@ struct ProfileDisplays: View {
             let items = sources.dropFirst(start).prefix(columns)
             HStack(alignment: .top, spacing: 10) {
               ForEach(Array(items.enumerated()), id: \.element.key) { offset, source in
-                let duplicate = sources.contains { $0.name == source.name && $0.key != source.key }
-                let name = duplicate ? "\(source.name) (\(start + offset + 1))" : source.name
+                let name = source.displayName(in: sources, at: start + offset)
                 display(source, name: name)
                   .frame(maxWidth: .infinity)
               }

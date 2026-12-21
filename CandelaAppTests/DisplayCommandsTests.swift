@@ -197,6 +197,66 @@ struct DisplayCommandsTests {
     #expect(writer.writes.last?.value == 25)
   }
 
+  @Test func failedSliderCommandsCanRetryTheSameValueWithoutReadback() async throws {
+    let model = TestFixtures.appModel()
+    for action in [DisplayCommands.Action.volume, .contrast] {
+      let state = TestFixtures.displayState(persistenceKey: "cli-retry-\(action.rawValue)")
+      let writer = try #require(state.writer as? FakeDDCWriter)
+      writer.writesSucceed = false
+      do {
+        _ = try await DisplayCommands.write(action, argument: "25", state: state, model: model, current: { true })
+        Issue.record("A failed write must not report success")
+      } catch let error as AutomationError {
+        #expect(error.code == "write_failed")
+      }
+      writer.writesSucceed = true
+      let result = try await DisplayCommands.write(action, argument: "25", state: state, model: model, current: { true })
+      #expect(result == "unavailable")
+      #expect(writer.writes.map(\.value) == [25, 25])
+    }
+  }
+
+  /// The two queues can write concurrently. Fail only the mute register
+  /// on the first attempt in each direction.
+  private actor IntermittentMuteWriter: DDCWriting {
+    let code: UInt8
+    private(set) var attempts = 0
+
+    init(dedicated: Bool) { code = dedicated ? VCP.audioMuteScreenBlank : VCP.audioSpeakerVolume }
+
+    func write(command: UInt8, value: UInt16) async -> Bool {
+      guard command == code else { return true }
+      attempts += 1
+      return attempts.isMultiple(of: 2)
+    }
+
+    func read(command: UInt8) async -> (current: UInt16, max: UInt16)? { nil }
+  }
+
+  @Test(arguments: [true, false])
+  func failedMuteCommandsKeepRecoveryAndCanRetry(dedicated: Bool) async throws {
+    let model = TestFixtures.appModel()
+    let base = TestFixtures.displayState(persistenceKey: "cli-mute-retry")
+    let writer = IntermittentMuteWriter(dedicated: dedicated)
+    let prefs = TestFixtures.prefs(persistenceKey: base.display.persistenceKey)
+    prefs.enableMuteUnmute = dedicated
+    let volume = DDCValueController(writer: writer, command: .volume, prefs: prefs)
+    let state = AppModel.DisplayState(display: base.display, controller: base.controller,
+                                      volume: volume, contrast: base.contrast, writer: writer)
+    for argument in ["on", "off"] {
+      do {
+        _ = try await DisplayCommands.write(.mute, argument: argument, state: state, model: model, current: { true })
+        Issue.record("A failed mute command must not report success")
+      } catch let error as AutomationError {
+        #expect(error.code == "write_failed")
+      }
+      #expect(volume.isMuted && prefs.muted)
+      _ = try await DisplayCommands.write(.mute, argument: argument, state: state, model: model, current: { true })
+      #expect(volume.isMuted == (argument == "on"))
+    }
+    #expect(await writer.attempts == 4)
+  }
+
   @Test func hdrHidesStaleDDCValuesAndExplainsRejectedCommands() async throws {
     let model = TestFixtures.appModel()
     let policy = AutomationPolicy(defaults: InMemoryDefaults())

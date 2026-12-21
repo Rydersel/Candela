@@ -756,10 +756,8 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
       // display out of order. Safe mode sends no unattended DDC and must not
       // consume the marker: the next normal launch still needs it.
       //
-      // LAUNCH ONLY, never on reconfigure. The topology loop above calls
-      // `oledCare.displaysReconfigured()` first, which drops the lock dim for at
-      // least one care tick; a recovery in that window would see no live dim,
-      // write the undimmed value to a locked screen, and spend the marker.
+      // Launch opens the polling gate. Later refreshes recover a skipped
+      // restore inside discovery, before OLED care reconciles its displays.
       // Safe Mode preserves every marker and issues no recovery writes, but
       // still completes this launch gate so ordinary native polling can begin.
       await model.recoverInterruptedDims()
@@ -1230,6 +1228,10 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   /// IDs between two panels while both stay present. Every call site runs it
   /// AFTER `model.refresh()`.
   private func warmModeCatalogs() {
+    // Current profile matching uses cached modes even before Settings opens.
+    if let panel = model.builtIn, model.profiles.includesMode(for: panel.display.persistenceKey) {
+      model.displayModes.refreshCatalog(for: panel.id)
+    }
     for state in model.displays {
       model.displayModes.refreshCatalog(for: state.id)
     }
@@ -1870,7 +1872,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   /// Show both manual and automated holds even with the menu closed.
   private func updateStatusItemImage() {
     guard let statusItem else { return }
-    let isHeld = model.keepAwake.isOn || !model.sessions.active.isEmpty
+    let isHeld = model.hasAwakeHold
     statusItem.button?.image = NSImage(
       systemSymbolName: isHeld ? "sun.max.fill" : "sun.max",
       accessibilityDescription: isHeld ? "Candela, keeping the Mac awake" : "Candela")
@@ -1880,8 +1882,7 @@ final class StatusItemController: NSObject, NSApplicationDelegate, NSMenuDelegat
   /// is read on the hop and the tracking re-armed there.
   private func trackKeepAwake() {
     withObservationTracking {
-      _ = model.keepAwake.isOn
-      _ = model.sessions.active
+      _ = model.hasAwakeHold
     } onChange: { [weak self] in
       Task { @MainActor in
         guard let self else { return }

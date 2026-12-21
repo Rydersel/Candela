@@ -302,7 +302,10 @@ public actor ModePreviewSession {
     let timing = configurator.scanoutTiming(for: displayID)
     if timing != nil { outstanding?.hasScanout = true }
     let matches = ModeApplyVerification.verdict(requested: mode, achieved: achieved) == .honoured
-    let verified = matches && (timing == nil ? !item.hasScanout : ScanoutVerification.verdict(
+    // Revealed modes are staged by ID. A different handle with identical
+    // geometry cannot authorize Keep, just as on the initial apply.
+    let sameHandle = !mode.isRevealed || achieved?.ioModeID == mode.ioModeID
+    let verified = matches && sameHandle && (timing == nil ? !item.hasScanout : ScanoutVerification.verdict(
       requested: mode, nativePixels: configurator.nativePixels(for: displayID), timing: timing) == .verified)
     guard displayStillMatches(displayID, identity: item.displayIdentity) else { return false }
     func geometry(_ value: DisplayMode) -> String {

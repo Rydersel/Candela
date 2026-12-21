@@ -144,9 +144,7 @@ struct ProfileDraft {
 
   mutating func remember(_ sources: [ProfileSource]) {
     for (index, source) in sources.enumerated() {
-      // Match the numbered labels in the display picker.
-      let duplicate = sources.contains { $0.key != source.key && $0.name == source.name }
-      names[source.key] = duplicate ? "\(source.name) (\(index + 1))" : source.name
+      names[source.key] = source.displayName(in: sources, at: index)
     }
   }
 
