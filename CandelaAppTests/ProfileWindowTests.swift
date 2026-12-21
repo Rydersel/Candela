@@ -92,12 +92,13 @@ struct ProfileWindowTests {
       #expect(labels.contains("Review Reading"))
       #expect(!labels.contains("Apply Reading"))
       let menu = try #require(nodes.first { ($0.accessibilityRole?() ?? nil) == .menuButton })
-      // SwiftUI can return an attributed AXTitle for an icon-only macOS menu.
-      // Swift's typed String bridge traps before a conditional cast can run.
+      // SwiftUI exposes an icon-only menu's name as its label or its title.
+      // An attributed AXTitle traps in Swift's typed String bridge before a cast.
       let object = try #require(menu as? NSObject)
       let title = object.perform(NSSelectorFromString("accessibilityTitle"))?.takeUnretainedValue()
-      let text = (title as? NSAttributedString)?.string ?? (title as? String)
-      #expect(text == "More options for Reading")
+      let menuTitle = (title as? NSAttributedString)?.string ?? (title as? String)
+      let menuLabel = menu.accessibilityLabel?() ?? nil
+      #expect([menuLabel, menuTitle].contains("More options for Reading"))
       #expect(library.profiles == [saved])
     }
   }
