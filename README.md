@@ -5,9 +5,9 @@
 <h1 align="center">Candela</h1>
 
 <p align="center">
-  <b>Look after your displays, from the menu bar or the command line.</b><br>
-  Track panel health, reduce OLED burn-in risk and check for defects.<br>
-  Control brightness, volume and HiDPI scaling on external monitors. Free and open source for Mac.
+  <b>Candela protects your displays from burn-in and wear.</b><br>
+  Panel health, a checkup for defects, brightness, volume, HiDPI scaling, and a CLI for automation and CI.<br>
+  Free and open source, for macOS.
 </p>
 
 <p align="center">
