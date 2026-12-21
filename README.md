@@ -26,36 +26,39 @@
 </p>
 
 <p align="center">
-  <b>New in 1.1</b> &nbsp; <a href="#automation">CLI and AI agents</a> · <a href="#profiles">Display profiles</a> · <a href="docs/guide/automation.md#close-the-lid-during-a-job">Closed-lid jobs</a>
+  <b>New in 1.1</b> &nbsp; <a href="#display-profiles">Display profiles</a> · <a href="#command-line-and-ai-agents">CLI and AI agents</a> · <a href="docs/guide/automation.md#close-the-lid-during-a-job">Closed-lid jobs</a>
 </p>
 
-<p align="center">
-  <img src=".github/assets/hero.webp" width="880" alt="Candela: the headline The display software Apple forgot to ship, beside a display's page, the Health pane, the heat map, and the menu-bar controls">
-</p>
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/health.gif" alt="The Health pane and its exposure heat map">
+      <p><strong>Health</strong></p>
+      <p>Track panel hours, see where your screen gets the most light and run a <a href="docs/guide/checkup.md">checkup</a> for defects.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/protection.webp" alt="OLED Care with one enrolled display and options to hide the menu bar and Dock">
+      <p><strong>Protection</strong></p>
+      <p>Dim static areas in background windows and lower brightness when you step away to reduce OLED burn-in risk.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src=".github/assets/automation.webp" alt="Automation keeping the Mac awake for a website build while the displays can sleep">
+      <p><strong>Automation</strong></p>
+      <p>Use the <a href="#command-line-and-ai-agents">CLI</a> to run overnight builds or AI agents with your MacBook’s lid closed.</p>
+    </td>
+    <td width="50%" valign="top">
+      <img src=".github/assets/controls.gif" alt="Adjusting brightness, opening Keep Display Awake options and browsing ultrawide resolutions in the menu bar">
+      <p><strong>Controls</strong></p>
+      <p>Adjust brightness, volume, HDR and HiDPI scaling. Switch <a href="#display-profiles">display profiles</a> with a keyboard shortcut.</p>
+    </td>
+  </tr>
+</table>
 
-Turn on OLED Care to dim static parts of your screen and keep a local record of where your panel gets the most light. When you step away, your displays can sleep while a build or a coding agent keeps working on your Mac.
+<p align="center">If Candela helps you, <b>star this repository</b> to help other Mac users find it.</p>
 
-If Candela is useful to you, **star this repository** to help other Mac users find it.
-
-## Automation
-
-Run a build with an eight-hour limit on keeping your Mac awake. If the build finishes after four hours, Candela releases its hold then.
-
-```sh
-candela awake --max 8h -- make build
-```
-
-1. [Install Candela](#install) and open **Settings → Automation**. Click **Install** beside **Command line**. Add `~/.local/bin` to your `PATH` if needed.
-2. Enable **Allow local commands** and **Allow commands to keep the Mac awake**. These permissions apply to programs running under your Mac account. Display controls have separate permissions.
-3. Keep Candela open and try `candela awake --max 1m -- sleep 10`. Watch the session appear in Automation and finish after ten seconds. Replace `sleep 10` with your own command.
-
-The time limit ends the hold. It doesn't kill the command or force your Mac to sleep. [Working with the lid closed](docs/guide/automation.md#close-the-lid-during-a-job) requires a helper, permission and the `--lid-closed` flag.
-
-**Using an AI coding agent?** Click **Install** beside **Agent skill** in Automation, then restart your agent. The [bundled skill](Candela/Resources/candela/SKILL.md) teaches it to check permissions, inspect displays and manage its own jobs. Installing the skill grants no permissions.
-
-[Run an overnight job](https://candela.fyi/guides/keep-mac-awake-for-a-job/) · [Automation reference](docs/guide/automation.md) · [Display commands](docs/guide/display-cli.md)
-
-## Profiles
+## Display profiles
 
 Dim both monitors and lower the volume on just one with an **Evening** profile. Choose what to save per display, then switch from the menu bar or with a keyboard shortcut. You can also save a resolution and refresh rate together, or save HDR on its own for a display.
 
@@ -63,50 +66,41 @@ Dim both monitors and lower the volume on just one with an **Evening** profile. 
   <img src=".github/assets/profile-shortcut.png" width="720" alt="Saving an Evening profile in Candela with a keyboard shortcut and brightness levels for three displays">
 </p>
 
-To preview the changes from Terminal, enable **Read display information** in Automation and use the name of a saved profile.
+[Create a profile and assign a shortcut](docs/guide/display-profiles.md)
+
+## Command line and AI agents
+
+Use `candela` from Terminal, a script or an AI coding agent. Local commands are off by default. You choose what programs running under your Mac account can read and change.
+
+1. [Install Candela](#install) and open **Settings → Automation**. Click **Install** beside **Command line**. Add `~/.local/bin` to your `PATH` if needed.
+2. Enable **Allow local commands** and **Allow commands to keep the Mac awake**. Display controls have separate permissions.
+3. Keep Candela open and try `candela awake --max 1m -- sleep 10`. Watch the session appear in Automation and finish after ten seconds.
+
+**Using an AI coding agent?** Click **Install** beside **Agent skill** in Automation, then restart your agent. The [bundled skill](Candela/Resources/candela/SKILL.md) teaches it to check permissions, inspect displays and manage its own jobs. Installing the skill grants no permissions.
+
+**Run a build while the displays sleep.** Candela releases its hold when the build finishes or eight hours pass, whichever comes first. The time limit leaves the build running.
+
+```sh
+candela awake --max 8h -- make build
+```
+
+For [closed-lid jobs](docs/guide/automation.md#close-the-lid-during-a-job), approve the background helper, enable lid-closed access and add `--lid-closed` before `--`.
+
+**Preview a profile without changing your displays.** Enable **Read display information** in Automation and use the name of a saved profile.
 
 ```sh
 candela --json profile apply "Evening" --dry-run
 ```
 
-[Create a profile and assign a shortcut](docs/guide/display-profiles.md)
+[Run an overnight job](https://candela.fyi/guides/keep-mac-awake-for-a-job/) · [Automation reference](docs/guide/automation.md) · [Display commands](docs/guide/display-cli.md)
 
-## Display care and controls
-
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src=".github/assets/health.gif" alt="The Health pane and its exposure heat map">
-      <h3>Health</h3>
-      A map of where an enrolled panel has been lit, kept as a coarse grid so nothing on your screen is stored. Turn on measurement and it fills in from real readings. Panel hours and per-app time come with it, and the whole record exports as one integrity-checked file.
-    </td>
-    <td width="50%" valign="top">
-      <img src=".github/assets/protection.webp" alt="OLED Care: an enrolled panel with its exposure thumbnail, and the menu bar and Dock auto-hide switches">
-      <h3>Protection</h3>
-      Adaptive, real-time burn-in defense: Candela watches what the screen is showing and eases down bright regions that sit unchanged, while live content stays at full brightness. Alongside it, one-click auto-hide for the menu bar and Dock, dimming when you step away or lock the Mac, and display settings that survive replugs and reboots.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src=".github/assets/checkup.webp" alt="Health shows a saved checkup with the refresh rates observed and checks blocked by HDR">
-      <h3>Checkup</h3>
-      A guided diagnostic for any display, new or years in: it looks for defects and wear, checks what the monitor claims against what it does, and ends in a report you keep. Every result is graded (observed, refused, not observed, self-reported).
-    </td>
-    <td width="50%" valign="top">
-      <img src=".github/assets/controls.gif" alt="Adjusting brightness, opening Keep Display Awake options and browsing ultrawide resolutions in the menu bar">
-      <h3>Controls</h3>
-      Brightness, contrast and volume for external displays over DDC/CI, from the menu bar, media keys and a HUD. Software dimming below the hardware floor, an HDR toggle, every resolution the panel can show including HiDPI sizes macOS hides, plus arrangement, mirroring, rotation and virtual displays.
-    </td>
-  </tr>
-</table>
-
-<br>
+## Guided setup
 
 <p align="center">
   <img src=".github/assets/setup.gif" width="720" alt="Guided setup recommending a sharper size for a display">
 </p>
 
-<p align="center"><b>It configures itself to your setup.</b> On first launch Candela finds every display, asks each what it can do, and builds the controls around the answers; a sharper size is offered where the panel supports one.</p>
+<p align="center">On first launch, Candela checks which controls each display supports and suggests a sharper size when available.</p>
 
 ## And the rest of the toolbox
 
