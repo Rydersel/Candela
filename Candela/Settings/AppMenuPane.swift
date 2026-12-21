@@ -186,7 +186,7 @@ struct AppMenuPane: View {
   /// The row only exists with two or more displays it can command, so the
   /// caption says what it is rather than promising it is on screen.
   private var combinedBrightnessRow: some View {
-    SettingRow("One slider that sets every display to the same brightness. Shown with two or more displays; a display with keyboard control off is left out.") {
+    SettingRow("Shows the average brightness of two or more displays. Drag it to set them to the same level. Displays with keyboard control off are left out.") {
       Toggle("Show an All Displays brightness slider", isOn: Binding(
         get: { !prefs.hideCombinedBrightness },
         set: { shown in

@@ -82,13 +82,19 @@ struct PanelView: View {
         prefs: Self.standardPrefs)
       if CombinedBrightness.shows(participantCount: combined.count, appPrefs: appPrefs) {
         VStack(alignment: .leading, spacing: 8) {
-          Text("All displays")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .accessibilityHidden(true) // the slider carries the name
+          HStack {
+            Text("All displays")
+              .font(.system(size: 13, weight: .semibold))
+            Spacer()
+            Text("Average")
+              .font(.system(size: 11))
+          }
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true) // the slider carries the name and hint
           CombinedSliderRow(
             participants: combined, snapsToStops: snapsToStops, showsPercent: showsPercent)
         }
+        .help("Shows the average brightness. Drag to set all included displays to the same level.")
       }
       if showsBuiltIn, let builtIn = model.builtIn {
         // Name header only, no HDR chrome: the built-in never routes HDR

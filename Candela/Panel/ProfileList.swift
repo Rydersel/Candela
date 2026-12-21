@@ -20,10 +20,11 @@ struct ProfileEntry: View {
   var body: some View {
     let empty = model.profiles.profiles.isEmpty
     let value = empty ? "Save current…" : (visible ? model.profiles.match(in: model)?.name : nil) ?? "Custom"
-    ProfileButton(title: "Profiles", symbol: "square.3.layers.3d", value: value, height: 38) {
+    ProfileButton(title: "Profiles", symbol: "square.3.layers.3d", value: value, height: 30) {
       if empty { afterProfileMenuTracking { ProfileWindows.capture(model) } }
       else { open() }
     }
+    .padding(.vertical, 4)
     .accessibilityValue(value)
     ProfileNotice(model: model, inPanel: true)
       .padding(.horizontal, 14)
@@ -179,7 +180,7 @@ private struct ProfileButton: View {
       .frame(height: height)
       .contentShape(Rectangle())
     }
-    .buttonStyle(PanelRowButtonStyle(isHovering: hovering))
+    .buttonStyle(PanelRowButtonStyle(isHovering: hovering, cornerRadius: 9))
     .onKeyPress(.return) { action(); return .handled }
     .onHover { hovering = $0 }
     .onDisappear { hovering = false }

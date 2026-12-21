@@ -33,6 +33,7 @@ struct PanelDisclosureID: Hashable {
 /// (`buttons.md`), in the same visual language as the panel's footer buttons.
 struct PanelRowButtonStyle: ButtonStyle {
   let isHovering: Bool
+  var cornerRadius: CGFloat = 5
   @Environment(\.isEnabled) private var isEnabled
 
   func makeBody(configuration: Configuration) -> some View {
@@ -44,10 +45,11 @@ struct PanelRowButtonStyle: ButtonStyle {
     } else {
       AnyShapeStyle(.clear)
     }
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
     return configuration.label
       .foregroundStyle(isEnabled ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-      .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(background))
-      .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+      .background(shape.fill(background))
+      .contentShape(shape)
   }
 }
 
