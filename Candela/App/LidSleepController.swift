@@ -463,6 +463,10 @@ final class LidSleepController {
   private static func sendRequest(_ request: Request, reply: @escaping Reply) {
     let connection = NSXPCConnection(machServiceName: LidSleepIPC.serviceName, options: .privileged)
     connection.setCodeSigningRequirement(LidSleepIPC.helperRequirement)
+    sendRequest(request, over: connection, reply: reply)
+  }
+
+  static func sendRequest(_ request: Request, over connection: NSXPCConnection, reply: @escaping Reply) {
     connection.remoteObjectInterface = NSXPCInterface(with: LidSleepService.self)
     connection.resume()
     var delivered = false
@@ -478,7 +482,9 @@ final class LidSleepController {
     DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
       deliver(LidSleepStatus(failure: .unavailable))
     }
-    let proxy = connection.remoteObjectProxyWithErrorHandler { _ in
+    // XPC invokes errors on its own queue. Only the delivery block above
+    // runs on the main actor, including when the helper is unreachable.
+    let proxy = connection.remoteObjectProxyWithErrorHandler { @Sendable _ in
       finish(LidSleepStatus(failure: .unavailable))
     }
     guard let service = proxy as? LidSleepService else {

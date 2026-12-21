@@ -49,8 +49,8 @@ struct ProfileValue {
   var available: Bool { reason == nil && (level != nil || mode != nil) }
 
   func valueText(_ control: ProfileControl) -> String {
-    if control == .mode { return mode.map(ProfileMode.text) ?? "—" }
-    return level.map(control.valueText) ?? "—"
+    if control == .mode { return mode.map(ProfileMode.text) ?? "Unavailable" }
+    return level.map(control.valueText) ?? "Unavailable"
   }
 }
 

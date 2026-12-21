@@ -57,13 +57,26 @@ enum Doctor {
     let executable = Bundle.main.executableURL?.resolvingSymlinksInPath()
     let resources = executable?.deletingLastPathComponent().deletingLastPathComponent()
     let cli = link(home.appendingPathComponent(".local/bin/candela"), to: executable)
-    let skill = link(home.appendingPathComponent(".agents/skills/candela/SKILL.md"),
-                     to: resources?.appendingPathComponent("Resources/SKILL.md"))
+    let skillDirectory = home.appendingPathComponent(".agents/skills/candela")
+    let skillFile = skillDirectory.appendingPathComponent("SKILL.md")
+    let files = FileManager.default
+    var skill = link(skillDirectory, to: resources?.appendingPathComponent("Resources/candela"))
+    if skill == "installed",
+       (try? files.attributesOfItem(atPath: skillFile.path)[.type] as? FileAttributeType) != .typeRegular {
+      skill = "broken"
+    }
+    let legacySkill = skill == "other" && resources != nil &&
+      (try? files.attributesOfItem(atPath: skillDirectory.path)[.type] as? FileAttributeType) == .typeDirectory &&
+      (try? files.destinationOfSymbolicLink(atPath: skillFile.path)) == resources?.appendingPathComponent("Resources/SKILL.md").path
     let onPath = executable != nil && firstOnPath()?.path == executable?.path
     if cli == "installed" && !onPath {
       suggestions.append("Put ~/.local/bin first in PATH to use the installed candela command.")
     }
     for (state, label) in [(cli, "CLI"), (skill, "skill")] {
+      if label == "skill", legacySkill {
+        suggestions.append("Choose Update Skill in Candela Settings > Automation to replace the old file link.")
+        continue
+      }
       switch state {
       case "missing": suggestions.append("To use the default \(label) link, install it in Candela Settings > Automation.")
       case "broken": suggestions.append("The \(label) link is broken. Check its destination before reinstalling.")

@@ -114,6 +114,86 @@ struct AutomationTests {
     #expect(try files.destinationOfSymbolicLink(atPath: link.destination.path) == "other")
   }
 
+  private final class BundleMarker: NSObject {}
+
+  @Test func skillIsBundledAsARegularFileInsideItsOwnDirectory() throws {
+    let bundle = Bundle(for: BundleMarker.self)
+    let resource = try #require(bundle.url(forResource: "SKILL", withExtension: "md", subdirectory: "candela"))
+    let attributes = try FileManager.default.attributesOfItem(atPath: resource.path)
+    #expect(attributes[.type] as? FileAttributeType == .typeRegular)
+  }
+
+  @Test func skillInstallerLinksOnlyTheFolderAndRequiresRegularInstructions() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    let bundle = root.appendingPathComponent("Candela.app")
+    let source = bundle.appendingPathComponent("Contents/Resources/candela")
+    try files.createDirectory(at: source, withIntermediateDirectories: true)
+    let instructions = source.appendingPathComponent("SKILL.md")
+    let data = Data("Instructions".utf8)
+    try data.write(to: instructions)
+    for name in [".agents/skills", "Custom Skills"] {
+      let folder = root.appendingPathComponent(name)
+      let link = AutomationLink.skill(in: folder, bundle: bundle)
+      let destination = folder.appendingPathComponent("candela")
+      try link.install()
+      try link.install()
+      #expect(link.installed)
+      #expect(try files.destinationOfSymbolicLink(atPath: destination.path) == source.path)
+      let linkedFile = destination.appendingPathComponent("SKILL.md")
+      let attributes = try files.attributesOfItem(atPath: linkedFile.path)
+      #expect(attributes[.type] as? FileAttributeType == .typeRegular)
+      #expect(try Data(contentsOf: linkedFile) == data)
+      try link.remove()
+      #expect(link.state == .available)
+      #expect(try Data(contentsOf: instructions) == data)
+    }
+    let link = AutomationLink.skill(in: root.appendingPathComponent("other"), bundle: bundle)
+    try link.install()
+    try files.removeItem(at: instructions)
+    #expect(link.state == .missingSource)
+    try link.remove()
+    try files.createSymbolicLink(at: instructions, withDestinationURL: bundle)
+    #expect(throws: AutomationError.self) { try link.install() }
+  }
+
+  @Test func skillUpdateRequiresAnExplicitRequestAndOnlyTheOwnedFileLink() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? files.removeItem(at: root) }
+    let bundle = root.appendingPathComponent("Candela.app")
+    let link = AutomationLink.skill(in: root.appendingPathComponent("skills"), bundle: bundle)
+    try files.createDirectory(at: link.source, withIntermediateDirectories: true)
+    try Data("Bundled".utf8).write(to: link.source.appendingPathComponent("SKILL.md"))
+    try files.createDirectory(at: link.destination, withIntermediateDirectories: true)
+    let old = link.destination.appendingPathComponent("SKILL.md")
+    let legacy = bundle.appendingPathComponent("Contents/Resources/SKILL.md")
+    try files.createSymbolicLink(at: old, withDestinationURL: legacy)
+    #expect(link.state == .legacySkill)
+    #expect(throws: AutomationError.self) { try link.install() }
+    let extra = link.destination.appendingPathComponent(".keep")
+    try Data("Keep".utf8).write(to: extra)
+    #expect(throws: AutomationError.self) { try link.install(updatingLegacySkill: true) }
+    #expect(try Data(contentsOf: extra) == Data("Keep".utf8))
+    #expect(try files.destinationOfSymbolicLink(atPath: old.path) == legacy.path)
+    try files.removeItem(at: extra)
+    try link.install(updatingLegacySkill: true)
+    #expect(link.installed)
+    #expect(try Data(contentsOf: old) == Data("Bundled".utf8))
+    try link.remove()
+
+    let other = root.appendingPathComponent("other")
+    try files.createDirectory(at: other, withIntermediateDirectories: true)
+    let unrelated = other.appendingPathComponent("SKILL.md")
+    try files.createSymbolicLink(at: unrelated, withDestinationURL: legacy)
+    try files.createSymbolicLink(at: link.destination, withDestinationURL: other)
+    #expect(link.state == .occupied)
+    #expect(throws: AutomationError.self) { try link.install(updatingLegacySkill: true) }
+    try link.remove()
+    #expect(try files.destinationOfSymbolicLink(atPath: unrelated.path) == legacy.path)
+  }
+
   @Test func copyInstructionsSkipsMetadataAndProtectsClipboardOnFailure() throws {
     let board = NSPasteboard.withUniqueName()
     defer { board.releaseGlobally() }

@@ -57,6 +57,10 @@ targets:
       - path: Candela
         excludes:
           - "Info.plist"
+          - "Resources/candela"
+      - path: Candela/Resources/candela
+        type: folder
+        buildPhase: resources
       - CandelaAppTests
       - path: CandelaCLI/Client.swift
       - path: CandelaLidSleepHelper/LidSleepSession.swift
@@ -110,7 +114,12 @@ targets:
     type: application
     platform: macOS
     sources:
-      - Candela
+      - path: Candela
+        excludes:
+          - "Resources/candela"
+      - path: Candela/Resources/candela
+        type: folder
+        buildPhase: resources
       - path: CandelaLidSleepHelper/com.rydersel.Candela.LidSleep.plist
         buildPhase:
           copyFiles:

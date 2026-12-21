@@ -157,7 +157,7 @@ struct ProfileDisplaysTests {
       let binding = Binding(get: { choices }, set: { choices = $0 })
       try inspect([source], selection: .constant(["desk"]), choices: binding, expanded: true) { _, elements in
         let toggle = try #require(elements.first {
-          ($0.accessibilityLabel?() ?? nil) == "Desk, Display mode, —, Stop mirroring first."
+          ($0.accessibilityLabel?() ?? nil) == "Desk, Display mode, Unavailable, Stop mirroring first."
         })
         #expect(toggle.isAccessibilityEnabled?() == included)
         if included { #expect(toggle.accessibilityPerformPress?() == true) }

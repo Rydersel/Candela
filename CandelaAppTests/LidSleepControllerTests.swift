@@ -5,6 +5,19 @@ import Testing
 
 @MainActor
 struct LidSleepControllerTests {
+  @Test func missingHelperReturnsUnavailableOnTheMainActor() async {
+    // Use a real XPC failure. A fake that replies inline on the main actor
+    // would miss an isolation assertion in the error callback.
+    let connection = NSXPCConnection(machServiceName: "com.rydersel.Candela.tests.\(UUID().uuidString)")
+    let result: LidSleepStatus = await withCheckedContinuation { continuation in
+      LidSleepController.sendRequest(.status, over: connection) { status in
+        MainActor.preconditionIsolated()
+        continuation.resume(returning: status)
+      }
+    }
+    #expect(result.failure == .unavailable)
+  }
+
   @Test func displayTimerExpiryRechecksTheLidWithoutOpeningTheMenu() {
     let rig = Rig()
     let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(),

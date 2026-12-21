@@ -15,7 +15,7 @@ enum Wrapper {
     let child = OSAllocatedUnfairLock(initialState: (pid: pid_t(0), interrupted: Int32(0)))
     let signals = [SIGINT, SIGTERM, SIGHUP, SIGQUIT]
     let sources = signals.map { number in
-      signal(number, SIG_IGN)
+      Darwin.signal(number, SIG_IGN)
       let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
       source.setEventHandler {
         child.withLock { state in

@@ -39,9 +39,9 @@ class CLITests(unittest.TestCase):
         directory = Path(temp.name)
         cls.cli = directory / "Candela.app/Contents/Helpers/candela"
         cls.cli.parent.mkdir(parents=True)
-        cls.skill = cls.cli.parents[1] / "Resources/SKILL.md"
-        cls.skill.parent.mkdir()
-        cls.skill.write_text("Test skill\n")
+        cls.skill = cls.cli.parents[1] / "Resources/candela"
+        cls.skill.mkdir(parents=True)
+        (cls.skill / "SKILL.md").write_text("Test skill\n")
         cls.endpoint = str(directory / "test.sock")
         endpoint = directory / "Endpoint.swift"
         endpoint.write_text('enum AutomationEndpoint { static let path = "' + cls.endpoint + '" }\n')
@@ -60,7 +60,7 @@ class CLITests(unittest.TestCase):
         home = tempfile.TemporaryDirectory(prefix="candela-test-home-", dir="/tmp")
         self.addCleanup(home.cleanup)
         self.cli_link = Path(home.name) / ".local/bin/candela"
-        self.skill_link = Path(home.name) / ".agents/skills/candela/SKILL.md"
+        self.skill_link = Path(home.name) / ".agents/skills/candela"
         self.env = dict(os.environ, HOME=home.name, CFFIXED_USER_HOME=home.name,
                         PATH=str(self.cli_link.parent) + ":/usr/bin:/bin")
 
@@ -108,7 +108,7 @@ class CLITests(unittest.TestCase):
         self.cli_link.parent.mkdir(parents=True)
         self.cli_link.symlink_to(self.cli)
         self.skill_link.parent.mkdir(parents=True)
-        self.skill_link.symlink_to(self.skill.with_name("gone.md"))
+        self.skill_link.symlink_to(self.skill.with_name("gone"))
         # Hide only this fixture's socket. The CLI was compiled without the real endpoint.
         socket = Path(self.endpoint)
         moved = socket.with_suffix(".offline")
@@ -174,6 +174,40 @@ class CLITests(unittest.TestCase):
         self.server.reply["helper"] = "needsApproval"
         self.assertIn("System Settings", self.invoke("doctor").stdout)
         self.assertEqual(self.server.requests, [["doctor"]] * 8)
+
+    def test_doctor_suggests_updating_only_the_old_bundled_skill_link(self):
+        self.server.reply = {"ok": True, "appVersion": "1.1", "enabled": False}
+        self.skill_link.mkdir(parents=True)
+        old = self.skill_link / "SKILL.md"
+        # The old installer stored the bundle URL verbatim. On macOS Foundation
+        # keeps /tmp here while Path.resolve() rewrites it to /private/tmp.
+        old.symlink_to(self.skill.parent / "SKILL.md")
+        result = json.loads(self.invoke("--json", "doctor").stdout)
+        self.assertEqual(result["links"]["skill"], "other")
+        self.assertIn("Update Skill", str(result["suggestions"]))
+        self.assertTrue(old.is_symlink())
+        old.unlink()
+        old.write_text("Custom instructions")
+        result = json.loads(self.invoke("--json", "doctor").stdout)
+        self.assertEqual(result["links"]["skill"], "other")
+        self.assertNotIn("Update Skill", str(result["suggestions"]))
+        self.assertEqual(old.read_text(), "Custom instructions")
+
+    def test_doctor_requires_a_regular_file_inside_the_linked_folder(self):
+        self.server.reply = {"ok": True, "appVersion": "1.1", "enabled": False}
+        self.skill_link.parent.mkdir(parents=True)
+        self.skill_link.symlink_to(self.skill)
+        file = self.skill / "SKILL.md"
+        moved = file.with_name("original.md")
+        file.rename(moved)
+        try:
+            result = json.loads(self.invoke("--json", "doctor").stdout)
+            self.assertEqual(result["links"]["skill"], "broken")
+            file.symlink_to(moved)
+            result = json.loads(self.invoke("--json", "doctor").stdout)
+            self.assertEqual(result["links"]["skill"], "broken")
+        finally:
+            moved.replace(file)
 
     def test_refusal_prevents_launch(self):
         self.server.reply = {"ok": False, "error": {"code": "permission_denied", "message": "Denied."}}

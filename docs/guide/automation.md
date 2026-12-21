@@ -56,17 +56,25 @@ need to light up a screen for a local shell job.
 
 ## Install the agent skill
 
-Click **Install** beside **Agent skill** to link the bundled instructions
-at `~/.agents/skills/candela/SKILL.md`. For a different location, choose
-the agent's skills folder. Candela adds `candela/SKILL.md` beneath it.
-Restart the agent to pick up the skill. Discovery depends on the agent.
+Click **Install** beside **Agent skill** to link the bundled skill folder
+at `~/.agents/skills/candela`. For a different location, click **Choose Another
+Skills Folder…** and select the agent’s skills folder. The `candela` link
+contains a regular `SKILL.md` file so agents can discover the instructions.
+Restart the agent to pick up the skill.
+
+If you see **Old file link**, click **Update Skill** to replace the old
+`SKILL.md` link with the folder link. For a custom location, select the same
+skills folder again and confirm **Update Skill**. If the `candela` folder
+contains other files, Candela leaves the folder unchanged. Move those files
+somewhere safe before trying again.
+
 For an agent that doesn’t load skills, click **Copy Agent Instructions**
 and paste into a chat. The [instructions](../../Candela/Resources/candela/SKILL.md)
 ask the agent to check setup first. Installing or copying them grants no access.
 
 The installer creates links to this copy of Candela and leaves existing
 files alone. **Remove** unlinks the default installation. For a custom
-folder, remove the link from that folder. Reinstall the links if you move
+folder, remove the `candela` link from that folder. Reinstall the links if you move
 the app. Removing a link does not revoke permissions.
 
 ## Check readiness

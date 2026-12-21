@@ -32,6 +32,7 @@ class MakefileTests(unittest.TestCase):
         for name in ("Candela", "CandelaAppTests", "CandelaKit", "CandelaCLI", "CandelaLidSleepHelper", "bin"):
             (self.root / name).mkdir()
         for source in ("Candela/App/AutomationEndpoint.swift", "Candela/App/LidSleepIPC.swift",
+                       "Candela/Resources/candela/SKILL.md",
                        "CandelaKit/Sources/CandelaKit/Power/TimedControlDeadline.swift",
                        "CandelaCLI/main.swift", "CandelaCLI/Client.swift", "CandelaLidSleepHelper/main.swift",
                        "CandelaLidSleepHelper/LidSleepSession.swift",

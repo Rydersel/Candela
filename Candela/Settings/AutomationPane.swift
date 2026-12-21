@@ -7,6 +7,7 @@ struct AutomationPane: View {
   @Environment(AppModel.self) private var model
   @State private var installationMessage: String?
   @State private var installationRevision = 0
+  @State private var pendingUpdate: AutomationLink?
   @State private var showingHistory = false
 
   var body: some View {
@@ -206,25 +207,33 @@ struct AutomationPane: View {
     let home = FileManager.default.homeDirectoryForCurrentUser
     let _ = installationRevision
     return SettingsCardSection(title: "Tools") {
-      linkRow("Command line", source: root.appendingPathComponent("Contents/Helpers/candela"),
-              target: home.appendingPathComponent(".local/bin/candela"),
+      linkRow("Command line", link: AutomationLink(source: root.appendingPathComponent("Contents/Helpers/candela"),
+              destination: home.appendingPathComponent(".local/bin/candela")),
               hint: "Adds ~/.local/bin/candela. Include ~/.local/bin in your shell’s PATH.")
       SettingsCardDivider()
-      let source = root.appendingPathComponent("Contents/Resources/SKILL.md")
-      linkRow("Agent skill", source: source,
-              target: home.appendingPathComponent(".agents/skills/candela/SKILL.md"),
+      let skill = AutomationLink.skill(in: home.appendingPathComponent(".agents/skills"))
+      linkRow("Agent skill", link: skill,
               hint: "Links instructions in ~/.agents/skills/candela. Restart your agent to load them.")
       SettingsCardDivider()
       SettingRow("Paste the instructions into a chat to check setup without changing any settings.") {
         HStack {
           Button("Copy Agent Instructions") {
             do {
-              try AgentInstructions.copy(from: source)
+              try AgentInstructions.copy(from: skill.source.appendingPathComponent("SKILL.md"))
               installationMessage = "Copied. Paste into your agent’s chat."
             } catch { installationMessage = error.localizedDescription }
           }
           Button("Choose Another Skills Folder…") {
-            Task { await chooseFolder(for: source) }
+            Task { await chooseFolder() }
+          }
+          .confirmationDialog("Update the agent skill?",
+            isPresented: Binding(get: { pendingUpdate != nil }, set: { if !$0 { pendingUpdate = nil } }),
+            titleVisibility: .visible, presenting: pendingUpdate
+          ) { link in
+            Button("Update Skill") { change(link, remove: false, custom: true, update: true) }
+            Button("Cancel", role: .cancel) {}
+          } message: { link in
+            Text("Replace the old file link with a folder link at \(link.destination.path).")
           }
         }
         .buttonStyle(SettingsSecondaryButtonStyle())
@@ -235,7 +244,7 @@ struct AutomationPane: View {
     }
   }
 
-  private func chooseFolder(for source: URL) async {
+  private func chooseFolder() async {
     guard let window = NSApp.keyWindow else { return }
     let panel = NSOpenPanel()
     panel.canChooseDirectories = true
@@ -243,13 +252,16 @@ struct AutomationPane: View {
     panel.showsHiddenFiles = true
     panel.prompt = "Install Skill"
     if await panel.beginSheetModal(for: window) == .OK, let url = panel.url {
-      let link = AutomationLink(source: source, destination: url.appendingPathComponent("candela/SKILL.md"))
+      let link = AutomationLink.skill(in: url)
+      if link.state == .legacySkill {
+        pendingUpdate = link
+        return
+      }
       change(link, remove: false, custom: true)
     }
   }
 
-  private func linkRow(_ title: String, source: URL, target: URL, hint: LocalizedStringKey) -> some View {
-    let link = AutomationLink(source: source, destination: target)
+  private func linkRow(_ title: String, link: AutomationLink, hint: LocalizedStringKey) -> some View {
     let state = link.state
     let managed = state == .installed || state == .missingSource
     let status: String = switch state {
@@ -257,14 +269,17 @@ struct AutomationPane: View {
     case .available: "Not installed"
     case .occupied: "Location in use"
     case .missingSource: "Missing file"
+    case .legacySkill: "Old file link"
     }
     return SettingRow(state == .occupied ? "Another file or link is already here. Candela won’t replace it." : hint) {
       LabeledContent(title) {
         HStack(spacing: 10) {
           Text(verbatim: status).font(.caption).foregroundStyle(SettingsTheme.bodyColor)
           if state == .occupied {
-            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([target]) }
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([link.destination]) }
               .accessibilityLabel("Show \(title) in Finder")
+          } else if state == .legacySkill {
+            Button("Update Skill") { change(link, remove: false, update: true) }
           } else {
             Button(managed ? "Remove" : "Install") { change(link, remove: managed) }
               .accessibilityLabel("\(managed ? "Remove" : "Install") \(title)")
@@ -275,13 +290,13 @@ struct AutomationPane: View {
     }
   }
 
-  private func change(_ link: AutomationLink, remove: Bool, custom: Bool = false) {
+  private func change(_ link: AutomationLink, remove: Bool, custom: Bool = false, update: Bool = false) {
     installationMessage = nil
     do {
-      if remove { try link.remove() } else { try link.install() }
+      if remove { try link.remove() } else { try link.install(updatingLegacySkill: update) }
       if custom { installationMessage = "Installed at \(link.destination.path). Restart your agent to load the skill." }
     } catch {
-      installationMessage = "\(link.destination.path) — \(error.localizedDescription)"
+      installationMessage = "\(link.destination.path)\n\(error.localizedDescription)"
     }
     installationRevision += 1
   }
