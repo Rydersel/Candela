@@ -62,4 +62,4 @@ Check for **Lid can close** in Active sessions first. Leave your Mac on a ventil
 
 ## Check your setup
 
-Run `candela doctor --json` to check the connection, permissions and helper status. Run `candela awake list` to see active jobs and deadlines. The [command-line guide](https://github.com/Rydersel/Candela/blob/main/docs/guide/automation.md) covers scripts with multiple steps and how to remove access.
+Run `candela doctor --json` to check the connection, permissions and helper status. Run `candela awake list` to see active jobs and deadlines. The [command-line guide](/docs/automation/) covers scripts with multiple steps and how to remove access.

@@ -79,7 +79,7 @@ The monitor's firmware is working blind: it sees a video signal and nothing else
 
 Automatic dimming of static regions is off by default. To use it, turn on both measurement switches on that display’s **OLED Care** page and allow Screen Recording. **Health** shows a summary and links to the heat map.
 
-The record stays on your Mac. Candela reduces each sample to a coarse grid of brightness values and discards the image. Without Screen Recording, it can still use window positions to track which apps occupied each area and for how long. [Learn how OLED Care measures exposure](https://github.com/Rydersel/Candela/blob/main/docs/guide/oled-care.md).
+The record stays on your Mac. Candela reduces each sample to a coarse grid of brightness values and discards the image. Without Screen Recording, it can still use window positions to track which apps occupied each area and for how long. [Learn how OLED Care measures exposure](/docs/oled-care/).
 
 ## What none of this does
 

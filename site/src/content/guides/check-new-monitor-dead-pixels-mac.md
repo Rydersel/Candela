@@ -71,7 +71,7 @@ Going through the fields by eye catches an obvious defect. A fixed protocol adds
 
 ![A saved checkup in Health shows observed refresh rates and explains which checks HDR blocked.](/guides/img/checkup-report.webp "Open Health to review past checkups for a display. Each result says how Candela obtained it.")
 
-Every claim in the report is graded as observed, refused (the display was asked and said no), not observed, self-reported (what the display claims about itself) or inconclusive. There is no overall pass or fail, and it does not certify a panel. The report stays on your Mac and exports as a file carrying a hash of its own contents; nothing is uploaded. The flow is documented in [how Checkup works](https://github.com/Rydersel/Candela/blob/main/docs/guide/checkup.md).
+Every claim in the report is graded as observed, refused (the display was asked and said no), not observed, self-reported (what the display claims about itself) or inconclusive. There is no overall pass or fail, and it does not certify a panel. The report stays on your Mac and exports as a file carrying a hash of its own contents; nothing is uploaded. The flow is documented in [how Checkup works](/docs/checkup/).
 
 ## What to do if you find a defect
 

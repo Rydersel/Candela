@@ -41,11 +41,11 @@ Three behaviours explain most of the reports where DDC/CI is present in principl
 
 **Software dimming.** A dark overlay drawn over the picture, or a gamma change, darkens what you see without changing the display's own brightness setting. It works on any display, including one that ignores DDC/CI completely, and it can go below the monitor's own minimum, which is the difference between usable and glaring in a dark room on a panel with a high hardware floor. On a backlit panel the cost is real: the picture loses contrast, and the backlight is still running as hard as before.
 
-**A DDC/CI app.** [Candela](/) drives the controls the monitor already accepts (brightness, contrast and volume for external displays) from the menu bar, the keyboard's media keys and an on-screen HUD, and adds software dimming below the hardware floor and a toggle for HDR. It also gives each display a Diagnostics page saying which path that display's brightness is actually taking (macOS's own native control, hardware commands over the cable, software dimming, or a combination) and, for anything unavailable, the reason it is unavailable. [How that page reads](https://github.com/Rydersel/Candela/blob/main/docs/guide/diagnostics.md).
+**A DDC/CI app.** [Candela](/) drives the controls the monitor already accepts (brightness, contrast and volume for external displays) from the menu bar, the keyboard's media keys and an on-screen HUD, and adds software dimming below the hardware floor and a toggle for HDR. It also gives each display a Diagnostics page saying which path that display's brightness is actually taking (macOS's own native control, hardware commands over the cable, software dimming, or a combination) and, for anything unavailable, the reason it is unavailable. [How that page reads](/docs/diagnostics/).
 
 ![The menu-bar panel with Profiles, brightness sliders for All displays, the built-in display and two external displays, volume sliders for the externals, resolution and mirroring rows, and a Keep display awake switch.](/guides/img/menu-bar-panel.webp "The All displays slider shows the average brightness of the displays it controls.")
 
-Move one display’s slider and the average changes with it. Drag **All displays** to set every included display to the same percentage. If you prefer different levels, save them together in a [display profile](https://github.com/Rydersel/Candela/blob/main/docs/guide/display-profiles.md).
+Move one display’s slider and the average changes with it. Drag **All displays** to set every included display to the same percentage. If you prefer different levels, save them together in a [display profile](/docs/display-profiles/).
 
 ## Making the keyboard's brightness keys work
 

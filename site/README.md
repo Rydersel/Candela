@@ -1,6 +1,6 @@
 # Candela website
 
-Candela's landing, Privacy, Terms, Guides and Research pages, built with Vite + React + TypeScript
+Candela's landing, Privacy, Terms, Docs, Guides and Research pages, built with Vite + React + TypeScript
 and hosted on Cloudflare Pages.
 
 ```sh
@@ -43,6 +43,19 @@ updated, the macOS version the page was checked on) and an optional `order`
 key that sequences the index, defaulting to 100. The build renders them into
 `dist/guides/`, writes a Markdown twin beside each page for clients that ask
 for `text/markdown`, and generates `sitemap.xml` from the route list.
+
+## Product documentation
+
+The site builds `/docs/` from the repository’s `docs/guide/` Markdown. Keep
+links relative to the source file so they work on GitHub too. Register a
+new page in `scripts/docs.mjs` under its sidebar group. The build checks
+internal links, renders HTML and Markdown, and writes the local search
+index. Search loads the index once when opened. Queries stay in the browser.
+
+Run `npm run build` followed by `npm run preview` to check the static
+pages. On `/docs/awake/` the level-three examples become switchable
+commands in the browser. They remain ordinary sections in Markdown and
+with JavaScript disabled.
 
 ## Cloudflare setup
 

@@ -1,164 +1,67 @@
 # Resolutions
 
-macOS lists a handful of sizes per display. Candela enumerates what the panel
-can actually run, tells you where each option came from, and never commits a
-change you have not looked at.
-
-Everything here is in Settings, on a display's own page, under **Display**.
+Open **Settings**, choose a display and look under **Display**. Start with **Size** for a larger or smaller desktop, or **Refresh rate** for smoother motion.
 
 ## The controls
 
-- **Size** picks a logical size. Choosing one keeps the refresh rate the
-  display is already running whenever that size offers it.
-- **Refresh rate** picks a rate at the current size.
-- **Remember this resolution** saves the current size and rate for this
-  display, and restores it when the display reconnects, not while you are
-  using it. **Forget** clears it again from the same row.
-- **All Sizes & Refresh Rates** opens the full list, with a **Show** switch
-  between Recommended and All and, on the full list, a refresh-rate filter.
+- **Size** changes the logical desktop size and keeps the current refresh rate when available.
+- **Refresh rate** changes the rate at the current size.
+- **All Sizes & Refresh Rates** shows recommended sizes or the full list. Filter the full list by refresh rate.
+- **Remember this resolution** saves the size and rate for reconnects. Choose **Forget** to clear it.
 
-Rows carry marks that say where an option came from and what choosing it
-costs. `Native` is the panel's own timing. `Scaled` renders larger and
-downsamples. `low resolution` marks a size that has a sharper twin at the same
-logical dimensions. `Recommended` marks the size the density model picked.
-`Default` appears on the built-in display for the size macOS calls Default.
-
-## Favorites
-
-Click the star beside a size in Settings' **All Sizes & Refresh Rates** to
-save it for that display. The star beside **Size** in Settings saves
-the resolution currently on screen. Saving a favorite does not change the display.
-
-Favorites appear above the regular size choices in the panel and on the
-display's Settings page. The panel offers quick switching; add and remove
-favorites in Settings. Each saves its size, refresh rate, and rendering
-resolution. Selecting one uses the usual **Keep** or **Revert** confirmation.
-Sizes marked **Rendered by Candela** keep the display's refresh rate instead
-of saving a specific rate.
-
-Favorites survive restarts and reconnects. If a saved choice is unavailable,
-it stays listed as **Unavailable**; Candela does not substitute a different
-rate or a lower-resolution version. Click its filled star to remove it.
-Favorites do not enable **Remember this resolution** or change what reconnect
-restores.
-
-## The sizes macOS does not list
-
-Some panels can drive HiDPI sizes that macOS never lists, most often
-standard-density external displays. Candela asks the window server directly,
-keeps only entries that are genuinely HiDPI, discards ones that are implausible
-or off-aspect or that the panel has no matching timing for, and adds what
-survives to the list marked
-**Added by Candela**. This is a claim about our own enumeration and nothing
-else: no API reports why the Displays pane's list is the length it is, so we
-never say macOS hid anything specific, only that it did not list it.
-
-One guard sits in front of this. A mode whose refresh rate the display
-advertises no full-width timing for is withheld by default, because some
-panels bind such a mode to an unrelated timing and scan the desktop out
-letterboxed or cropped while macOS reports success throughout. The display's
-Diagnostics page reports how many modes are being withheld, and the guard can
-be turned off; see [advanced settings](advanced-settings.md).
-
-After a change to a size marked **Added by Candela** that renders at HiDPI, or
-to an in-between size marked **Rendered by Candela**, Candela checks the signal
-the display controller is actually driving.
-
-- **Added by Candela.** The signal's refresh rate has to match the one chosen.
-  It passes at the panel's native resolution or at the size's own pixel count,
-  and fails when it is smaller than that pixel count, which would crop the
-  desktop. On a failure the previous resolution comes back on its own, a
-  message says what the display actually received, and that size is kept out
-  of the size list on that connection until Candela restarts.
-- **Rendered by Candela.** Candela puts the display back on the timing of its
-  own mode, the one it was running before the size was engaged. The signal
-  passes at the panel's native resolution or at that mode's pixel count, and
-  once the display has landed on that mode its refresh rate has to match too.
-  A wrong signal gets one HDR round trip to renegotiate the link, on displays
-  that have HDR. If it is still wrong, the size is taken down and a message
-  says what the display received. Nothing is withheld: the size can be picked
-  again.
-
-If the previous resolution cannot be put back, the usual recovery countdown
-takes over. Nothing changes, and the usual countdown applies, when the
-controller does not report its signal, when its readings have not settled, or,
-after a change to a size marked **Added by Candela**, when its reading is
-identical to the one taken before the change (a controller can keep reporting
-the outgoing timing for a while). The copied or exported
-diagnostics report includes the signal's size and refresh rate when the
-controller reports them.
-
-## The recommended size
-
-Where a display declares its physical size, Candela works out which logical
-size lands in the band that looks right for a panel that size, and offers it
-once as a callout with a **Use This Size** button and a **Dismiss** button.
-It abstains rather than guessing: no declared physical size, an implausible
-one, a virtual display, a current size that already looks right, or no
-available size that reaches the band all produce no recommendation. Applying
-it goes through the same confirm-or-revert flow as any other change, because a
-recommended size is no safer than any other.
-
-## In-between sizes
-
-**More sizes** is a per-display switch that adds scaled sizes between the ones
-the display reports. They are rendered through a virtual display, so they are
-marked **Rendered by Candela** rather than `Added by Candela`, and the picture
-may use more memory while one is active. A virtual display appears in System
-Settings while such a size is engaged; that is the mechanism, not a bug.
-
-While one of these sizes is engaged, the full list, which enumerates what the
-display itself reports, has no row for it, so the list says so out loud
-instead of appearing to have lost track. Turning **More sizes** off takes an
-engaged size down first and only then clears the setting, so a teardown that
-fails leaves the rows you need to recover still in the picker.
+**Native** uses the panel’s own timing. **Scaled** renders a larger image and downsamples it. A **low resolution** option has a sharper alternative at the same desktop size.
 
 ## Confirm or revert
 
-No resolution change is committed by choosing it. The new mode is applied as a
-preview with a 30 second countdown and a **Keep** button, and if you do not
-answer, it reverts on its own. That window is the only detector there is for a
-panel that accepts a mode and then scans it out wrong, so it applies to
-recommended sizes, in-between sizes, rotation, mirroring and arrangement
-alike. Rotation, mirroring and arrangement ask the same question in their own
-words.
+Check the picture before choosing **Keep**. Look for missing edges, black bars or stretched shapes.
 
-If you are looking at a different window when a preview starts, the settings
-window still shows the countdown and points you at the confirmation window
-holding the buttons.
+**If the screen goes blank or you can’t reach the buttons, wait.** After 30 seconds Candela tries to restore the previous resolution. If you can see Settings, follow the countdown there to find the confirmation window.
+
+## Favorites
+
+In **All Sizes & Refresh Rates**, click the star beside a size. To save the current one, click the star beside **Size**. Favorites appear at the top of the menu bar list and in Settings. Click the filled star in Settings to remove one.
+
+A favorite is a shortcut. Use **Remember this resolution** separately to restore a size on reconnect.
+
+Favorites keep their size, rendering resolution and refresh rate. **Rendered by Candela** sizes use the display’s current rate. If a favorite is unavailable, Candela keeps it listed without substituting a different mode.
+
+## The recommended size
+
+When the monitor reports its physical dimensions, Candela may suggest a size that makes text easier to read. Choose **Use This Size** to preview it or **Dismiss** to keep your current settings.
+
+## The sizes macOS does not list
+
+**Added by Candela** marks additional HiDPI sizes Candela found for your display. Some combinations can crop the desktop or add black bars, so Candela filters out modes without a matching full-width signal at that rate.
+
+Check [Diagnostics](diagnostics.md) for the number of withheld modes. See [Advanced settings](advanced-settings.md) for the timing guard.
+
+## In-between sizes
+
+Turn on **More sizes** for extra steps between the sizes your display reports. Options marked **Rendered by Candela** use a virtual display and may use more memory. Seeing that extra display in System Settings is expected.
+
+The full list of modes reported by the monitor won’t include the active rendered size. Turning **More sizes** off first tries to restore the original mode. If that fails, the choices stay available for recovery.
 
 ## When a size fails
 
-Candela distinguishes the cases, and each says what state the display is in:
+- **Change never started.** Check the message and finish any display operation already in progress.
+- **Preview could not be verified.** Give the display a moment to settle. A successful recheck enables **Keep** with a new countdown. If the size or rate is still wrong, choose **Revert Now**. Try another refresh rate.
+- **Preview could not be resolved.** The preview may still be active. If the automatic revert already ran, retry from the confirmation window.
+- **Remembered size could not be restored.** Check which mode is active. Candela may have used a nearby size or left the display unchanged. Choose an available mode and save it again.
 
-- **The change never started.** Either the request failed outright, in which
-  case nothing changed, or another operation was holding the display, in which
-  case the message names what held it. Nothing needs answering.
-- **The preview could not be verified.** Candela shows what the display
-  reported. If macOS finishes switching late and the new mode checks out,
-  **Keep** becomes available with a fresh countdown. If the display still
-  reports a different size or rate, choose **Revert Now**. You can then try
-  the same combination in System Settings → Displays or select a different
-  rate in Candela. A recommended size can work at some rates and fail at others.
-- **The preview could not be resolved.** The preview is still on the display,
-  nothing retries by itself, and the message invites another attempt. If the
-  countdown has already run out, it says the automatic revert has been used up.
-- **A remembered size could not be restored.** At launch or on reconnect this
-  runs with nobody watching, so it is always reported afterwards: the saved
-  size was unavailable and something close was used instead, or it was
-  unavailable and nothing close enough existed so the display was left alone,
-  or the mode still exists but the change failed, which is worth trying again
-  from the list.
+Before quitting Candela, [check the last resolution problem](diagnostics.md#investigate-a-resolution-change).
 
-If a size leaves the screen unreadable and you cannot see the buttons, wait:
-the countdown reverts without you.
+<details>
+<summary>How Candela checks the display signal</summary>
+
+When the display controller reports stable readings, Candela checks the signal size and refresh rate. A signal can be smaller than the desktop even when macOS reports success.
+
+- **Added by Candela.** The signal must match the chosen rate and use the panel’s native resolution or the mode’s pixel size. On failure, Candela tries to restore the previous mode and hides the failed size on that connection until restart.
+- **Rendered by Candela.** Candela checks the underlying display mode. On HDR displays it may toggle HDR once to renegotiate the link. If the signal remains wrong, Candela removes the active rendered size. You can select it again.
+
+If the controller gives no reading, an unstable reading or a stale result from the previous mode, the usual preview countdown still applies. Diagnostics includes signal size and refresh rate when available.
+
+</details>
 
 ## Safe Mode
 
-Hold Shift while launching Candela. For that session it will not restore your
-saved brightness, volume, contrast, resolution or arrangement at startup or
-wake, will not read values back from your displays, will not write anything to
-them when it quits, and will not dim any display, count hours of use or take
-any measurements for OLED care. Your sliders and keyboard shortcuts still work
-and still send commands, and none of your settings are changed. Relaunch
-without Shift to leave it.
+Hold Shift while launching Candela to skip automatic restoration at startup and wake. This also pauses OLED care, monitor readbacks and writes on quit. Sliders and shortcuts still send commands. Relaunch normally to leave Safe Mode.

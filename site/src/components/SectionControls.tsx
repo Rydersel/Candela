@@ -24,7 +24,7 @@ export function SectionControls() {
             <p>{profiles.body}</p>
             <p>{profiles.detail}</p>
             <div className="profile-links">
-              <a href="https://github.com/Rydersel/Candela/blob/main/docs/guide/display-profiles.md">{profiles.link}</a>
+              <a href="/docs/display-profiles/">{profiles.link}</a>
               <a href={assets.profileFlow.src}>{profiles.watch}</a>
             </div>
           </div>

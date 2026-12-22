@@ -19,6 +19,7 @@ export function SectionAutomation() {
           <p className="automation-setup">{automation.setup}</p>
           <div className="automation-links">
             <a href="/guides/keep-mac-awake-for-a-job/">{automation.guide}</a>{' '}
+            <a href="/docs/cli/">CLI reference</a>{' '}
             <a href="https://github.com/Rydersel/Candela/blob/main/Candela/Resources/candela/SKILL.md">{automation.skill}</a>
           </div>
         </div>

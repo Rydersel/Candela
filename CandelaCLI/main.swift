@@ -51,6 +51,9 @@ Confirm resolution changes on this Mac to keep them.
 Open Candela and check Settings > Automation to allow commands.
 Use --json before the command or after its options for structured replies.
 Exit codes: 0 success, 1 request failed, 2 usage, 3 connection failed.
+
+Command reference and examples
+  https://candela.fyi/docs/cli/
 """
 
 func jsonLine(_ value: Response) -> String {

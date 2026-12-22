@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <b>New in 1.1</b> &nbsp; <a href="#display-profiles">Display profiles</a> · <a href="#command-line-and-ai-agents">CLI and AI agents</a> · <a href="docs/guide/automation.md#close-the-lid-during-a-job">Closed-lid jobs</a>
+  <b>New in 1.1</b> &nbsp; <a href="#display-profiles">Display profiles</a> · <a href="#command-line-and-ai-agents">CLI and AI agents</a> · <a href="https://candela.fyi/docs/automation/#close-the-lid-during-a-job">Closed-lid jobs</a> · <a href="https://candela.fyi/docs/">Documentation</a>
 </p>
 
 <table>
@@ -34,7 +34,7 @@
     <td width="50%" valign="top">
       <img src=".github/assets/health.gif" alt="The Health pane and its exposure heat map">
       <p><strong>Health</strong></p>
-      <p>Track panel hours, see where your screen gets the most light and run a <a href="docs/guide/checkup.md">checkup</a> for defects.</p>
+      <p>Track panel hours, see where your screen gets the most light and run a <a href="https://candela.fyi/docs/checkup/">checkup</a> for defects.</p>
     </td>
     <td width="50%" valign="top">
       <img src=".github/assets/protection.webp" alt="OLED Care with one enrolled display and options to hide the menu bar and Dock">
@@ -66,7 +66,7 @@ Dim both monitors and lower the volume on just one with an **Evening** profile. 
   <img src=".github/assets/profile-shortcut.png" width="720" alt="Saving an Evening profile in Candela with a keyboard shortcut and brightness levels for three displays">
 </p>
 
-[Create a profile and assign a shortcut](docs/guide/display-profiles.md)
+[Create a profile and assign a shortcut](https://candela.fyi/docs/display-profiles/) · [Switch profiles from the CLI](https://candela.fyi/docs/profile-cli/)
 
 ## Command line and AI agents
 
@@ -84,7 +84,7 @@ Use `candela` from Terminal, a script or an AI coding agent. Local commands are 
 candela awake --max 8h -- make build
 ```
 
-For [closed-lid jobs](docs/guide/automation.md#close-the-lid-during-a-job), approve the background helper, enable lid-closed access and add `--lid-closed` before `--`.
+For [closed-lid jobs](https://candela.fyi/docs/automation/#close-the-lid-during-a-job), approve the background helper, enable lid-closed access and add `--lid-closed` before `--`.
 
 **Preview a profile without changing your displays.** Enable **Read display information** in Automation and use the name of a saved profile.
 
@@ -92,7 +92,9 @@ For [closed-lid jobs](docs/guide/automation.md#close-the-lid-during-a-job), appr
 candela --json profile apply "Evening" --dry-run
 ```
 
-[Run an overnight job](https://candela.fyi/guides/keep-mac-awake-for-a-job/) · [Automation reference](docs/guide/automation.md) · [Display commands](docs/guide/display-cli.md)
+To switch profiles, run `candela profile apply "Evening"` after checking permissions. Changes persist after the job ends. Resolution and refresh rate changes require confirmation on the Mac.
+
+[Run an overnight job](https://candela.fyi/guides/keep-mac-awake-for-a-job/) · [CLI reference](https://candela.fyi/docs/cli/) · [Display commands](https://candela.fyi/docs/display-cli/) · [Profile commands](https://candela.fyi/docs/profile-cli/)
 
 ## Guided setup
 
@@ -105,11 +107,11 @@ candela --json profile apply "Evening" --dry-run
 ## And the rest of the toolbox
 
 - **On-screen indicators.** Preview brightness and volume feedback in Settings → Menu Bar. Choose a ring, a vertical bar, a classic macOS box or an Island around the notch.
-- **Keyboard and sliders.** Choose which display responds to your keys. Show percentages, snap sliders to quarter stops or match external brightness to your laptop. [Toggle HDR under the pointer](docs/guide/everyday-controls.md#optional-hdr-shortcut) with a shortcut.
-- **[Favorite resolutions](docs/guide/resolutions.md#favorites).** Star a size and refresh rate to keep it at the top of that monitor’s menu. Preview the change and keep or revert it.
-- **[Saved layouts](docs/guide/arrangement.md).** Choose a main display and restore positions and rotations when you reconnect. Create a [virtual display](docs/guide/virtual-displays.md) for a headless Mac.
-- **[Timers](docs/guide/everyday-controls.md).** Keep the screen awake through a presentation or pause OLED dimming on one monitor. Choose a duration or a custom end time.
-- **[Diagnostics](docs/guide/diagnostics.md).** Check why a control is unavailable, inspect a failed resolution change or review a hardware report before sharing it.
+- **Keyboard and sliders.** Choose which display responds to your keys. Show percentages, snap sliders to quarter stops or match external brightness to your laptop. [Toggle HDR under the pointer](https://candela.fyi/docs/everyday-controls/#optional-hdr-shortcut) with a shortcut.
+- **[Favorite resolutions](https://candela.fyi/docs/resolutions/#favorites).** Star a size and refresh rate to keep it at the top of that monitor’s menu. Preview the change and keep or revert it.
+- **[Saved layouts](https://candela.fyi/docs/display-setups/).** [Choose a main display](https://candela.fyi/docs/arrangement/) and restore positions and rotations when you reconnect. Create a [virtual display](https://candela.fyi/docs/virtual-displays/) for a headless Mac.
+- **[Timers](https://candela.fyi/docs/everyday-controls/).** Keep the screen awake through a presentation or pause OLED dimming on one monitor. Choose a duration or a custom end time.
+- **[Diagnostics](https://candela.fyi/docs/diagnostics/).** Check why a control is unavailable, inspect a failed resolution change or review a hardware report before sharing it.
 
 ## Install
 
@@ -135,11 +137,12 @@ Some features (mode switching, virtual displays, the HDR toggle, menu-bar auto-h
 
 ## Tested hardware
 
-Every release is tested on as many different displays, connections and Macs as we can get our hands on, but no two setups are alike. If something misbehaves on yours, [open an issue](https://github.com/Rydersel/Candela/issues/new/choose) with your Mac, macOS version, monitor model and how it is connected, and we will look at it as soon as we can. A working setup is worth reporting too: it goes into the [tested hardware table](docs/HARDWARE.md).
+Every release is tested on as many different displays, connections and Macs as we can get our hands on, but no two setups are alike. If something misbehaves on yours, [report a bug](https://candela.fyi/docs/report-a-bug/) with your Mac, macOS version, monitor model and how it is connected, and we will look at it as soon as we can. A working setup is worth reporting too: it goes into the [tested hardware table](docs/HARDWARE.md).
 
 ## Documentation
 
-- [User guides](docs/guide/index.md): OLED care, checkup, resolutions, the Diagnostics page, and advanced settings.
+Explore the [Candela documentation](https://candela.fyi/docs/) or jump to [installation](https://candela.fyi/docs/installation/), the [CLI reference](https://candela.fyi/docs/cli/) or [troubleshooting](https://candela.fyi/docs/troubleshooting/).
+
 - [Advanced settings](docs/ADVANCED-SETTINGS.md): the `defaults write` keys behind the escape hatches.
 - [Tested hardware](docs/HARDWARE.md): the monitors, connections and Macs Candela has been used on, one row per report.
 - [Contributing](CONTRIBUTING.md): building from source, running the suites, and what a change is expected to state about its own verification.

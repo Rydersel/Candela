@@ -4,9 +4,9 @@ Open Candela and allow local commands and display information in **Settings →
 Automation**. Use `candela capabilities --json` to see which controls the user
 has enabled. Reading display information alone never grants write access.
 
-To switch several controls or displays together, use a [saved display profile](display-profiles.md#from-the-command-line).
-Profiles preview changes to resolution and refresh rate one display at a
-time. Each changed display needs local confirmation before you continue.
+## Find a display
+
+Start with `list`, then replace `7` in the other commands with your display’s ID.
 
 ```sh
 candela display list --json
@@ -14,48 +14,39 @@ candela display info 7 --json
 candela display modes 7 --json
 ```
 
-Replace `7` with a current display ID, `builtin`, `primary`, the exact
-display name in quotes, or the `panel-…` selector from `list`. Use the selector
-in scripts. It stays the same while Candela recognizes the same panel identity.
-If two displays share a name or identity, choose a numeric ID from a fresh
-list. IDs can change after reconnecting a display. Commands target one display
-and never fall back to another.
+- **For scripts**, use the `panel-…` selector. It stays stable while Candela recognizes the monitor.
+- **For a quick change**, use `primary`, `builtin` or the exact display name in quotes.
+- **For identical displays**, use a numeric ID from a fresh list. IDs can change after reconnecting.
 
-Values in `list` and `info` come from Candela's controllers. These can differ from physical settings after
-a change made on the monitor itself. Check each display’s `availableActions`
-before issuing commands. `unavailableActions` explains what prevents each
-other control from working, including missing permissions or active HDR.
-Audio and contrast values are omitted while HDR blocks those controls.
+Check `availableActions` before making changes. `unavailableActions` explains missing permissions and hardware limits. HDR blocks audio and contrast. Automation also skips controls remapped to other monitor registers.
 
-Percentages use the same scale as Candela’s sliders. Brightness curves,
-hardware limits and software dimming can change the value sent to the monitor.
-For example, a brightness setting of 96% can map to 92 on a monitor’s
-0–100 scale. Candela verifies the mapped value when reading back the register.
+To change several displays at once, [apply a profile](profile-cli.md).
 
-| Command | Additional permission | Effect |
-| --- | --- | --- |
-| `display brightness 7 60` | Brightness | Set brightness from 10 to 100 percent. |
-| `display contrast 7 50` | Contrast | Set external display contrast from 0 to 100 percent. |
-| `display volume 7 25` | Audio | Set external display volume from 1 to 100 percent and unmute. |
-| `display mute 7 on` | Audio | Mute the monitor. Use `off` to unmute. |
-| `display hdr 7 on` | Configuration | Enable HDR on an external display. Use `off` to disable it. |
-| `display mode 7 42` | Configuration | Request a preview of mode 42 from `display modes 7`. |
-| `display resolution 7 1920x1080 --hidpi --hz 60` | Configuration | Request a preview by logical size, scale and rate. |
+## Adjust a display
 
-Prefix each command with `candela`. Percentages must be whole numbers.
-A signed number changes brightness, volume or contrast by that many
-percentage points. For example, `candela display brightness primary -5`
-lowers brightness by five points. Relative steps of 1 to 100 stop at the
-control’s limits. If brightness is already below 10%, Candela refuses a
-downward step to avoid raising it. Unmute before adjusting volume by a
-relative amount, or set an absolute volume to unmute at that level.
-The response shows the previous slider value (`prior`) and
-the new value (`target`). Check the current value before retrying a relative
-change. Running the same relative command twice applies the step twice.
+Replace `7` with your display target. In addition to display read access, enable the permission listed for each command.
 
-Display controls use the same hardware paths as the app. Audio and contrast
-are unavailable while HDR is active. A control that has been remapped to
-other monitor registers is unavailable through automation.
+| Command | Effect and permission |
+| --- | --- |
+| `candela display brightness 7 60` | Set brightness from 10 to 100 percent. Requires **Brightness**. |
+| `candela display contrast 7 50` | Set external display contrast from 0 to 100 percent. Requires **Contrast**. |
+| `candela display volume 7 25` | Set external display volume from 1 to 100 percent and unmute. Requires **Audio**. |
+| `candela display mute 7 on` | Mute the monitor. Use `off` to unmute. Requires **Audio**. |
+| `candela display hdr 7 on` | Enable HDR on an external display. Use `off` to disable it. Requires **Configuration**. |
+| `candela display mode 7 42` | Preview mode 42 from `candela display modes 7`. Requires **Configuration**. |
+| `candela display resolution 7 1920x1080 --hidpi --hz 60` | Preview a logical size, scale and rate. Requires **Configuration**. |
+
+### Relative adjustments
+
+Use whole percentages. A signed value like `-5` lowers the current level by five percentage points.
+
+```sh
+candela display brightness primary -5
+```
+
+- Steps of 1 to 100 stop at the slider limits. Candela refuses a downward step if brightness is already below 10%.
+- Unmute before adjusting volume relatively. Setting an absolute level also unmutes.
+- Check `prior` and `target` before retrying. Running the same step twice applies it twice.
 
 ## Choose a resolution
 
@@ -63,24 +54,17 @@ other monitor registers is unavailable through automation.
 candela display resolution primary 1920x1080 --hidpi --hz 60 --dry-run
 ```
 
-Use `--dry-run` with display read access to see the matched mode and whether
-it would change the picture. Omit `--dry-run` to request a preview. The size
-is the logical desktop size. You can omit the scale (`--hidpi` or `--lodpi`)
-and refresh rate (`--hz`) when only one mode matches. Candela refuses ambiguous
-requests and suggests mode IDs. Check `candela display modes primary` for
-the complete list.
+With display read access, `--dry-run` shows which mode matches and whether it would change the picture. Omit it to request a preview.
+
+Specify the logical desktop size. If several modes match, add `--hidpi` or `--lodpi` and `--hz`, or choose an ID from `candela display modes primary`.
 
 ## Interpreting results
 
-A mode request that returns `preview_requested` requires a person to click
-**Keep** in Candela before the timer ends. Leaving the preview unanswered
-lets it revert. Match the `preview.id` in the response against `display info`
-to follow the latest preview on that display. A verified preview still needs
-confirmation. Use the app to select or leave a rendered size. Automation
-cannot change a display using a rendered size or interrupt a pending
-rendered size preview on another display.
+If you get `preview_requested`, someone at the Mac must check the picture and click **Keep** before the countdown ends. A verified preview still needs confirmation. Let it expire to revert.
 
-The `preview.state` field reports progress.
+Use Candela’s interface to enter or leave a rendered size. Automation can’t interrupt a pending rendered preview on another display.
+
+Match `preview.id` against `display info` and check `preview.state`.
 
 | State | What to do |
 | --- | --- |
@@ -94,12 +78,22 @@ The `preview.state` field reports progress.
 A delayed change may still pass a later check while the timer is running.
 If a new request replaces the ID, the earlier outcome is unknown.
 
-For brightness, contrast, volume, and mute, check `verification` in the JSON
-response. `ddc_register` means the monitor reported the expected register
-value. `native` means macOS reported matching brightness. For either result,
-`readback` contains `current` and `maximum` in the device’s units. DDC readings
-also include the numeric register. Neither measures light output. `software_only` means Candela used software dimming.
-`unavailable` means Candela could not verify the setting, for example when a
-monitor accepts writes but does not answer reads. A conflicting read returns
-a `readback_mismatch` error. A write may already have reached the display
-when an error is reported. Check the display before retrying.
+### Verify a control change
+
+For brightness, contrast, volume and mute, check `verification` in the JSON reply.
+
+- `ddc_register` means the monitor reported the expected register value.
+- `native` means macOS confirmed the brightness value.
+- `software_only` means Candela used software dimming.
+- `unavailable` means Candela couldn’t confirm the value, as on a write-only monitor.
+
+**Check the monitor before retrying a `readback_mismatch` error.** The change may already have reached it.
+
+<details>
+<summary>Why slider and monitor values can differ</summary>
+
+The CLI uses Candela’s slider percentages. Brightness curves, monitor limits or software dimming can map 96% to a hardware value of 92. Changes made on the monitor itself may also take time to appear in `list` or `info`.
+
+For hardware and native verification, `readback` includes `current` and `maximum` in device units. DDC readings also include the numeric register. These readings can’t measure actual light output.
+
+</details>

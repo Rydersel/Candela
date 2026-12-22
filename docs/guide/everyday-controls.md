@@ -1,90 +1,41 @@
 # Everyday controls
 
+Open Candela in the menu bar to adjust brightness, keep a display awake or pause dimming.
+
 ## Adjust brightness across displays
 
-Open the menu bar and drag the slider under a display’s name to adjust
-its brightness. **All displays** shows the average for the included displays,
-so it moves when you change one of them. Drag **All displays** to set them
-to the same percentage.
+Drag a display’s slider to change only that display. **All displays** shows the average, so it moves too. Drag **All displays** to set every included screen to the same percentage.
 
-To switch between different levels for each display, save a
-[display profile](display-profiles.md). You can assign a keyboard shortcut
-to each profile.
+Save a [display profile](display-profiles.md) to recall different brightness levels with one shortcut.
 
 ## Keep display awake
 
-Click the label or chevron beside the switch in the **Keep display awake** row
-to reveal the duration slider. During a timed hold that label shows when the
-hold ends: the time alone for today, for example "Until 4:00 PM", then
-"tomorrow", a weekday within the coming week, or a month and day further out.
-The slider's stops are **15 minutes**, **30 minutes**, **1 hour**, **2 hours**,
-**4 hours**, **8 hours**, and **Until turned off**. Choosing a stop starts the
-hold for that long, and choosing another while it runs restarts it from now.
-During a hold set with a custom end time that no stop matches, the duration
-reads **Custom**. Turning on the switch starts the hold with the duration
-shown. Turning the switch off ends it.
+1. Click the label or chevron beside **Keep display awake**.
+2. Choose a duration from 15 minutes to 8 hours, or **Until turned off**. The timer starts immediately. Choosing another duration restarts it.
+3. For a specific deadline, choose **Custom End Time…**, pick a time within the next year and click **Keep Awake**.
 
-**Custom End Time…** opens the end-time window. Click the date to choose a day
-from the calendar, then edit the hour and minute fields. The time controls use
-your 12- or 24-hour clock preference. Choose a future end time within the next
-year and click **Keep Awake**; **Cancel** leaves the current hold unchanged.
-
-Candela releases its display-sleep assertion when the timer ends, including after
-the Mac wakes from sleep. Quitting also ends the hold. It is never saved across
-app launches. Keep Awake also stops idle, blackout, unfocused and regional
-dimming from starting while the hold is active; lock dimming still applies.
+Turn off the main switch to end the hold early. Quitting Candela ends the display hold. Lock dimming still works during a hold, while idle, blackout, unfocused and regional dimming stay off.
 
 ## Keep the Mac awake with the lid closed
 
-On a MacBook, expand **Keep display awake** and turn on **Keep awake with lid
-closed**. On first use, Candela explains why it needs a background helper.
-Click **Set Up Helper** and follow the guide in System Settings to turn on Candela
-under background app activity. macOS may ask for an administrator password.
-When you start from the menu bar, Keep Awake starts after approval and
-Candela shows the end time. Choose **Not Now** to leave sleep unchanged.
-Setting up the helper for [automated jobs](automation.md) is separate and
-doesn’t start a timer.
+On a MacBook, expand **Keep display awake** and turn on **Keep awake with lid closed**. Choose **Set Up Helper** and follow the macOS prompts. The helper temporarily changes the Mac’s sleep setting. **Not Now** leaves sleep unchanged.
 
-The main switch, duration slider, and **Custom End Time…** apply to the whole
-session. Turning on the lid-closed switch starts Keep Awake if it was off.
-It keeps an existing deadline, or starts a timer for the duration shown.
-If the duration is **Until turned off**, lid-closed mode uses one hour.
-Turning off the modifier allows lid-close sleep again and keeps the display hold
-running. Turning off the main switch ends both.
+- **Starting a timer** keeps an existing deadline or uses the selected duration. **Until turned off** becomes one hour for lid closure.
+- **Turning off lid closure** keeps the display timer running. Turn off the main switch to end both.
+- **Quitting Candela** leaves a manual lid timer running until its deadline. The helper restores normal sleep after the last lid hold ends, preserving any earlier sleep override from another app.
 
-The helper restores normal sleep when the last lid-closed hold ends.
-A manual timer runs to its deadline even if you quit Candela.
-If another app or command has already disabled sleep, Candela leaves that
-override in place.
+For [automated jobs](automation.md#close-the-lid-during-a-job), allow lid closure separately in Automation. Approving the helper there doesn’t start a timer.
 
 ## Pause OLED dimming
 
-Click an enrolled display's care status below its name, then choose **Pause Dimming for
-15 Minutes**, **Pause Dimming for 1 Hour**, or **Pause Dimming Until…**. The
-custom picker applies only when you click **Pause Dimming**. **Cancel** leaves
-the current pause unchanged, and **Resume Now** ends it early. The same choices
-are on the display's OLED Care page under **Dimming**.
+Click the care status under an enrolled display’s name. Choose 15 minutes, 1 hour or **Pause Dimming Until…** for a custom deadline. Choose **Resume Now** to end the pause early. These controls also appear in **OLED Care → Dimming**.
 
-A pause removes existing dimming and pauses idle, blackout, lock, unfocused and
-regional dimming on that display. Panel hours and active measurements continue.
-macOS can still sleep the display.
-The pause follows that display through reconnects and counts time asleep.
-Quitting Candela, resetting its settings or turning off that display's
-enrollment ends it. Resuming starts a fresh idle period rather than immediately
-applying an old idle timeout.
+A pause lifts all dimming on that display. Panel hours and measurements continue, and macOS can still put the screen to sleep.
+
+The deadline includes time asleep or disconnected. Quitting Candela, resetting settings or ending enrollment clears the pause. Dimming resumes with a fresh idle interval.
 
 ## Optional HDR shortcut
 
-Open **Settings → Keyboard**, find **Toggle HDR** under **More**, and assign a
-shortcut. It is unassigned by default and does not change the brightness or
-volume key modes. Put the pointer on the external display you want to change
-before pressing it. A brief message identifies the result or explains why HDR
-could not change.
+Assign **Toggle HDR** under **Settings → Keyboard → More**. Point at the external display you want to change and press the shortcut.
 
-The shortcut does not choose another monitor when the pointer is on the built-in
-screen or an unsupported target. During a Checkup or another display change,
-such as a resolution preview, it asks you to finish that first; during a
-settings reset or another HDR change, it asks you to wait for that to finish.
-The panel HDR button follows the same coordination rules. Turn off a size
-marked **Rendered by Candela** before enabling HDR. Unsupported displays and an
-HDR transition that the display does not confirm receive explanatory feedback.
+If the target doesn’t support HDR, Candela won’t switch another monitor. Finish any checkup or display preview first. Leave any size marked **Rendered by Candela** before enabling HDR.

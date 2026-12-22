@@ -69,6 +69,12 @@ struct AboutPane: View {
       // display's Diagnostics page, which disappears with the display; this one
       // survives the monitor that just stopped working.
       SettingsCardSection(title: "Support") {
+        SettingsActionRow("Find setup guides, CLI examples and troubleshooting help.", dividerFollows: true) {
+          Link("Documentation", destination: AppInfo.documentationURL)
+            .buttonStyle(SettingsSecondaryButtonStyle())
+            .accessibilityLabel("Documentation")
+        }
+        SettingsCardDivider()
         SettingsActionRow("Covers every display. The report doesn't include serial numbers.", dividerFollows: true) {
           DiagnosticsReportActions()
         }

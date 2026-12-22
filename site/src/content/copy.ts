@@ -60,6 +60,7 @@ export const mediaResume = "Play"
 export const navigation = {
   label: "Primary",
   brand: "Candela",
+  docs: "Docs",
   guides: "Guides",
   research: "Research",
   faq: "FAQ",

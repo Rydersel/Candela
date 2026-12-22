@@ -101,13 +101,17 @@
   color: var(--text);
 }
 
-@media (max-width: 620px) {
+@media (max-width: 740px) {
   .site-nav {
     padding-inline: 1rem;
   }
 
   .site-nav-link {
     display: none;
+  }
+
+  .site-nav-link.nav-docs {
+    display: inline-flex;
   }
 
   .site-nav-download {

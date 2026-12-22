@@ -1,93 +1,52 @@
-# Keep a Mac awake for a job
+# Automation and AI agents
 
-An overnight build can finish early. Wrap the command to give it up to eight
-hours and release the hold as soon as the build exits.
+In **Settings → Automation**, choose what scripts and AI agents can do on this Mac. Automation starts off and is unavailable in Safe Mode.
 
-```sh
-candela awake --name "Overnight build" --max 8h -- make build
-```
-
-The Mac stays awake while its screens can sleep. Closing a MacBook still
-allows sleep unless you also request lid closure. Other apps and manual holds
-can keep the Mac awake after your job ends. Candela never forces sleep.
+**Permissions apply to all programs running under your Mac account**, including commands over SSH. Candela can’t distinguish individual agents. Grant only the controls you need.
 
 ## First use
 
-1. Open Candela and go to **Settings → Automation**. Install **Command line**.
-   Add `~/.local/bin` to your shell's PATH or use `~/.local/bin/candela`.
-2. Turn on **Allow local commands**, then **Allow commands to keep the Mac awake**. Choose a
-   session limit and, on a MacBook, a battery cutoff or external power only.
-3. Run `candela doctor --json` to check the app connection, command path,
-   default links, background helper and permissions. Keep Candela open.
-   Automation is off by default and unavailable in Safe Mode.
-4. If you want to close the lid, follow the setup below. Otherwise the
-   command above is ready to use.
+1. Click **Install** beside **Command line**. Add `~/.local/bin` to your shell’s PATH or use `~/.local/bin/candela`.
+2. Turn on **Allow local commands**. For overnight jobs, also enable **Allow commands to keep the Mac awake**.
+3. Set a session limit. On a MacBook, choose a battery cutoff or require external power.
+4. Keep Candela open and run `candela doctor --json` to check the connection and permissions.
+
+Try a [timed command](awake.md) with the lid open first. The displays can sleep while the job runs.
+
+Scripts and AI agents can also [switch display profiles](profile-cli.md). Use a dry run to check permissions and whether someone needs to confirm a change at the Mac. See the [CLI reference](cli.md) for all commands.
 
 ## Close the lid during a job
 
-Closing the lid normally puts a MacBook to sleep. Candela needs permission
-to run a small helper in the background to temporarily change the Mac’s
-sleep setting and put it back when the last job or timer ends.
+Closing a MacBook normally lets it sleep. Candela needs a background helper to change the sleep setting temporarily and restore it after the last lid-closed job or timer ends.
 
-1. Under **Keep Awake**, choose **Set Up Helper**. If you see **Update
-   Helper**, finish any lid-closed timer first. The update adds support
-   for ending a hold when a job finishes early.
-2. If macOS opens System Settings, turn on **Candela** under background
-   activity in **General → Login Items & Extensions**. On older Macs this
-   pane may be called **Login Items**. If macOS asks for an administrator
-   password, enter it in the system prompt. Choosing **Not Now** leaves
-   the existing setup alone.
-3. Return to Candela and turn on **Allow commands to keep the Mac awake
-   with the lid closed**. Setup itself doesn’t start a timer. The
-   [menu bar switch](everyday-controls.md#keep-the-mac-awake-with-the-lid-closed)
-   starts a separate manual timer.
-4. Add `--lid-closed` before the command separator. Check that the job
-   appears in **Active sessions** with lid closure included before you
-   close the lid. Keep the Mac on a ventilated surface.
+1. Under **Keep Awake**, choose **Set Up Helper**. If you see **Update Helper**, finish any lid-closed timer before updating.
+2. If prompted, allow Candela under **System Settings → General → Login Items & Extensions → Background Activity**. On older systems, look for **Login Items**. Enter an administrator password only in the macOS prompt.
+3. In Candela, enable **Allow commands to keep the Mac awake with the lid closed**. This grants permission without starting a timer.
+4. Run your [command with `--lid-closed`](awake.md). Before closing the lid, check for **Lid can close** in **Active sessions**. Leave the Mac on a ventilated surface.
 
-To stop allowing lid closure for commands, turn off that switch in
-Automation. To revoke background permission entirely, end all lid-closed
-jobs and timers, then choose **Manage in System Settings** and turn off
-Candela under background activity.
-
-The optional `--display` flag requires its own permission. It prevents idle
-display sleep. The lock screen and OLED protections still apply. There is no
-need to light up a screen for a local shell job.
+To revoke access, turn off the lid-closed permission. To remove background access too, end all lid-closed jobs and timers, choose **Manage in System Settings** and turn off Candela under background activity.
 
 ## Install the agent skill
 
-Click **Install** beside **Agent skill** to link the bundled skill folder
-at `~/.agents/skills/candela`. For a different location, click **Choose Another
-Skills Folder…** and select the agent’s skills folder. The `candela` link
-contains a regular `SKILL.md` file so agents can discover the instructions.
-Restart the agent to pick up the skill.
+Click **Install** beside **Agent skill** and restart your agent. The default location is `~/.agents/skills/candela`. For a custom location, select **Choose Another Skills Folder…**.
 
-If you see **Old file link**, click **Update Skill** to replace the old
-`SKILL.md` link with the folder link. For a custom location, select the same
-skills folder again and confirm **Update Skill**. If the `candela` folder
-contains other files, Candela leaves the folder unchanged. Move those files
-somewhere safe before trying again.
+If your agent doesn’t load skills, use **Copy Agent Instructions** and paste the [instructions](../../Candela/Resources/candela/SKILL.md) into a chat. Neither method grants access.
 
-For an agent that doesn’t load skills, click **Copy Agent Instructions**
-and paste into a chat. The [instructions](../../Candela/Resources/candela/SKILL.md)
-ask the agent to check setup first. Installing or copying them grants no access.
+<details>
+<summary>Update or remove a skill</summary>
 
-The installer creates links to this copy of Candela and leaves existing
-files alone. **Remove** unlinks the default installation. For a custom
-folder, remove the `candela` link from that folder. Reinstall the links if you move
-the app. Removing a link does not revoke permissions.
+- **Old file link** means the agent has a link to a single file. Click **Update Skill** to link the folder instead. For a custom location, select the same folder again.
+- If the folder contains other files, Candela leaves it alone. Move those files somewhere safe before retrying.
+- **Remove** unlinks the default installation. For a custom location, remove the `candela` link from that folder. Removing a link leaves permissions unchanged.
+- Reinstall the links if you move Candela.
+
+</details>
 
 ## Check readiness
 
-`candela doctor` checks the two default locations even if the app is closed.
-It cannot check custom skills folders or tell whether an agent loaded a skill.
-A successful reply means the check ran. Look for `enabled` and the specific
-permission you need. Use `candela capabilities` for just the grants and limits.
-
-With local commands enabled, `candela status --json` reports active sessions
-and `power` with source, battery percentage, charging state and physical lid
-position. Unavailable readings are `null`. A closed lid (`power.lidClosed`)
-and a manual lid-closed timer (`manualLidClosed`) are separate.
+- `candela doctor` checks the default CLI and skill locations even if the app is closed. It can’t check custom skill folders or confirm that an agent loaded the skill.
+- `candela capabilities` shows permissions and limits. Check `enabled` and the grant you need before starting a job.
+- `candela status --json` reports sessions and power information. `power.lidClosed` is the physical lid position. `manualLidClosed` indicates a manual timer. Unavailable readings are `null`.
 
 ## Manage multiple jobs
 
@@ -107,34 +66,16 @@ the ID from the start response. Retrying a start with the same key and
 options returns the same active session without extending it. Keep both
 values private. A list shows names and deadlines and omits stop IDs.
 
-Use the menu bar's active session count to open Automation. You can end
-one or all automated sessions there and see the last 20 ended sessions
-from this launch. A manual Keep Awake timer is independent. Ending a
-session releases its hold and leaves the command running. Limits are per
-session. Durations use positive whole seconds, minutes or hours, such as
-`90s`, `45m`, or `8h`. The default is one hour.
+Click the active session count in the menu bar to end one or all automated sessions. Automation also shows the last 20 ended sessions from this launch. Ending a session releases the hold and leaves the command running.
 
-If the controlling script disappears without cleaning up, the maximum
-duration still applies. Quitting Candela releases automated assertions.
-The helper uses a renewable lease of at most 45 seconds for automated
-lid closure. After a crash it attempts to restore normal sleep as the
-lease expires. A separate manual lid timer can outlive the app.
+If the script disappears, the time limit still applies. Quitting Candela releases automated holds. After a crash the helper attempts to restore normal sleep within 45 seconds. A [manual lid timer](everyday-controls.md#keep-the-mac-awake-with-the-lid-closed) can outlive the app.
 
 ## Access and troubleshooting
 
-Permissions apply to all local processes running as your account,
-including commands over SSH. The app listens on a local Unix socket.
-The tool does not identify individual agents. Use non-sensitive job names.
-Any local program with access can see them. Grant only the controls you
-need. Turning off **Allow local commands** ends automated sessions and
-pauses access. Turning it back on restores your previous permissions.
+Use non-sensitive session names. Other local programs with access can see them.
 
-Turning off **Read display information** also revokes all display changes.
-Turning off **Allow commands to keep the Mac awake** clears permission to
-keep displays awake or run with the lid closed. Your time and battery
-limits stay in place.
+- Turn off **Allow local commands** to end automated sessions and pause access. Turning it back on restores your previous grants.
+- Turn off **Read display information** to revoke display changes too.
+- Turn off **Allow commands to keep the Mac awake** to clear display wake and lid-closed access. Time and battery limits stay in place.
 
-Use `candela --help` for the complete syntax and [display commands](display-cli.md)
-for hardware controls. JSON replies include `ok` and, on failure, an
-`error` object with `code` and `message`. A wrapped command keeps its
-own output and exit status. Check standard error for cleanup failures.
+See [Troubleshooting](troubleshooting.md) for missing commands or jobs that won’t start.
