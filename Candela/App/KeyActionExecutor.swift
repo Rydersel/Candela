@@ -7,6 +7,9 @@ final class KeyActionExecutor {
   private let model: AppModel
   private let hud: (any BrightnessHUDPresenting)?
   private let feedback: any VolumeFeedbackPlaying
+  private let appPrefs: DisplayPrefs
+  private let focusedDisplay: @MainActor () -> CGDirectDisplayID?
+  private let pointerDisplay: @MainActor () -> CGDirectDisplayID?
   /// Injected so the deep-link cases can run without opening System Settings on
   /// the machine running the suite.
   private let openURL: (URL) -> Void
@@ -30,11 +33,17 @@ final class KeyActionExecutor {
     model: AppModel,
     hud: (any BrightnessHUDPresenting)?,
     feedback: any VolumeFeedbackPlaying = VolumeFeedbackSound(),
+    appPrefs: DisplayPrefs = DisplayPrefs(persistenceKey: "app"),
+    focusedDisplay: @escaping @MainActor () -> CGDirectDisplayID? = { FocusedDisplay.frontmostWindowDisplayID() },
+    pointerDisplay: @escaping @MainActor () -> CGDirectDisplayID? = { KeyActionExecutor.pointerDisplayID() },
     openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) }
   ) {
     self.model = model
     self.hud = hud
     self.feedback = feedback
+    self.appPrefs = appPrefs
+    self.focusedDisplay = focusedDisplay
+    self.pointerDisplay = pointerDisplay
     self.openURL = openURL
   }
 
@@ -45,13 +54,7 @@ final class KeyActionExecutor {
     case let .stepBrightness(isUp, isFine, scope):
       switch scope {
       case .affected:
-        // Fork parity (DisplayManager.getAffectedDisplays): an unmodified
-        // press acts on the display under the pointer, plus every display
-        // mirroring it, since the set shows one picture and stepping the master
-        // alone leaves it visibly mismatched. `multiKeyboardBrightness`, read
-        // live per press, redirects that target.
-        let mode = DisplayPrefs(persistenceKey: "app").multiKeyboardBrightness
-        if mode == .allScreens {
+        guard let affected = pictureTargets() else {
           // Fork getAffectedDisplays(.allScreens): every display, built-in
           // included, so this is NOT the `.allExternal` scope.
           //
@@ -65,13 +68,6 @@ final class KeyActionExecutor {
           showBrightnessHUDs(for: stepped)
           return
         }
-        // Focus mode falls back to the pointer when no window resolves:
-        // losing the targeting beats losing the keypress. That is
-        // `keyTargets`' nil-anchor case.
-        let focused = mode == .focusInsteadOfMouse
-          ? FocusedDisplay.frontmostWindowDisplayID()
-          : nil
-        let affected = keyTargets(anchoredOn: focused)
         let stepped = model.stepBrightness(
           displayIDs: affected, isUp: isUp, isFine: isFine
         )
@@ -148,9 +144,7 @@ final class KeyActionExecutor {
       // Contrast targets `.affected` like plain brightness (fork parity), with
       // the fallback BEFORE the isDisabled filter, so a resolved-but-disabled
       // display swallows the press instead of triggering it.
-      let affected = keyTargets()
-      var targets = affected.compactMap { id in model.displays.first { $0.id == id } }
-      if targets.isEmpty { targets = model.displays }
+      let targets = Self.contrastTargets(pictureTargets(), externals: model.displays, builtIn: model.builtIn?.id)
       var stepped: [(state: AppModel.DisplayState, value: Double)] = []
       for state in model.keyEnabledStates(targets) {
         guard let newValue = state.contrast.step(isUp: isUp, isFine: isFine) else { continue }
@@ -315,11 +309,6 @@ final class KeyActionExecutor {
     }
   }
 
-  /// Re-read at every announcement, never cached: the indicator position and
-  /// style fan out to `.refreshUI` alone, so a pill drawn after either
-  /// picker moves has to pick the new value up here.
-  private var appPrefs: DisplayPrefs { DisplayPrefs(persistenceKey: "app") }
-
   /// What the HUD calls a display. Step paths carry the RAW hardware name, so
   /// the user's rename is applied here, through `DisplayOrdering.title` so the
   /// pill and the panel never name one display two ways.
@@ -356,6 +345,27 @@ final class KeyActionExecutor {
     return screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
   }
 
+  static func contrastTargets(
+    _ ids: [CGDirectDisplayID]?, externals: [AppModel.DisplayState], builtIn: CGDirectDisplayID?
+  ) -> [AppModel.DisplayState] {
+    let resolved = ids?.compactMap { id in externals.first { $0.id == id } } ?? []
+    // The built-in display resolves the target but has no contrast control.
+    // Its mirror set can still include external panels that do.
+    if let builtIn, ids?.contains(builtIn) == true { return resolved }
+    return resolved.isEmpty ? externals : resolved
+  }
+
+  /// Both brightness and contrast follow the live target picker. Nil means
+  /// every display, including the built-in for brightness only. An empty
+  /// array means the anchor could not be resolved.
+  private func pictureTargets() -> [CGDirectDisplayID]? {
+    switch appPrefs.multiKeyboardBrightness {
+    case .allScreens: nil
+    case .focusInsteadOfMouse: keyTargets(anchoredOn: focusedDisplay())
+    case .mouse: keyTargets()
+    }
+  }
+
   /// THE resolution every pointer-targeted key path shares: which displays a
   /// press acts on. `anchoredOn` is the focused-window display when that
   /// preference is on and a window resolved; nil asks the pointer, which is both
@@ -387,7 +397,7 @@ final class KeyActionExecutor {
   /// VCP 0x8D out of reach and strand a hardware-muted display with no way
   /// back.
   private func keyTargets(anchoredOn anchor: CGDirectDisplayID? = nil) -> [CGDirectDisplayID] {
-    guard let target = anchor ?? Self.pointerDisplayID() else { return [] }
+    guard let target = anchor ?? pointerDisplay() else { return [] }
     return model.mirrorTopology.topology().expand(target)
   }
 

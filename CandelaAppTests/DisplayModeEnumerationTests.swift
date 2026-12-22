@@ -60,6 +60,286 @@ struct DisplayModeEnumerationTests {
     )
   }
 
+  private func settle(_ rig: Rig) async {
+    // Wait for preceding selections and screen-change callbacks on the queue.
+    await rig.modes.releaseReconfigurationClaimIfIdle()
+  }
+
+  @Test func liveRollbackPrecedesCountdownDelivery() {
+    var status = DisplayModeCoordinator.PreviewStatus(displayID: Self.panelID, id: "request",
+      mode: Self.smaller, state: "verified", changedAt: Date())
+    func state(_ live: DisplayMode?) -> String? {
+      DisplayCommands.preview(status, live: live)?["state"] as? String
+    }
+    #expect(state(Self.smaller) == "verified")
+    #expect(state(Self.native) == "transitioning")
+    #expect(state(nil) == "transitioning")
+    status.state = "reverted"
+    #expect(state(Self.native) == "reverted")
+  }
+
+  @Test func liveReadsShareOneTopologyCheckAndObserveChangesBeforeTheNextNotification() {
+    let rig = Self.rig()
+    let ids = [Self.panelID, Self.secondID]
+    rig.world.attach(ConfiguredDisplay(id: Self.secondID, identity: Self.secondIdentity,
+      name: "Second", isBuiltIn: false), modes: [Self.native, Self.smaller], current: Self.native)
+    rig.world.forgetEnumerations()
+    let coldReads = rig.world.onlineListReads
+    let cold = rig.modes.liveReadings(for: ids)
+    #expect(cold[Self.panelID]?.mode == Self.native)
+    #expect(cold[Self.secondID]?.preview == nil)
+    #expect(rig.world.onlineListReads == coldReads)
+    #expect(rig.world.enumerations == [.modes, .modes])
+
+    for id in ids { rig.modes.refreshCatalog(for: id) }
+    rig.world.forgetEnumerations()
+    let warmReads = rig.world.onlineListReads
+    let warm = rig.modes.liveReadings(for: ids)
+    #expect(warm[Self.panelID]?.mode == Self.native)
+    #expect(warm[Self.secondID]?.mode == Self.native)
+    #expect(rig.world.onlineListReads == warmReads + 1)
+    #expect(rig.world.enumerations.isEmpty)
+
+    rig.world.setCurrentMode(Self.smaller, for: Self.panelID)
+    rig.world.setCurrentMode(nil, for: Self.secondID)
+    let changed = rig.modes.liveReadings(for: ids)
+    #expect(changed[Self.panelID]?.mode == Self.smaller)
+    #expect(changed[Self.secondID]?.mode == nil)
+    #expect(rig.world.enumerations == [.modes])
+  }
+
+  @Test func liveReadCannotReuseAnIdenticalModeAfterIdentityOrMirrorChanges() {
+    let rig = Self.rig()
+    let id = Self.panelID
+    rig.modes.refreshCatalog(for: id)
+    for replacement in [
+      ConfiguredDisplay(id: id, identity: Self.secondIdentity, name: "MAG341C", isBuiltIn: false),
+      ConfiguredDisplay(id: id, identity: rig.identity, name: "MAG341C", isBuiltIn: false,
+                        mirrorsDisplay: Self.secondID, isInMirrorSet: true),
+    ] {
+      rig.world.attach(replacement, modes: [Self.native], current: Self.native)
+      rig.world.forgetEnumerations()
+      #expect(rig.modes.liveReadings(for: [id])[id]?.mode == Self.native)
+      #expect(rig.world.enumerations == [.modes])
+    }
+  }
+
+  @Test func automationRevokedDuringGateClaimLeavesDisplayAlone() async {
+    let rig = Self.rig()
+    let id = Self.panelID
+    var checks = 0
+    rig.modes.selectFromList(Self.smaller, on: id, from: .panel, surface: .floatingPanel,
+                             currentModeID: Self.native.ioModeID, automationAllowed: {
+      checks += 1
+      return checks == 1
+    })
+    await settle(rig)
+    #expect(checks == 2)
+    #expect(rig.modes.previewStatus(for: id)?.state == "refused")
+    #expect(rig.world.applies.isEmpty)
+    #expect(rig.modes.preview == nil)
+  }
+
+  @Test func reconfigurationRefreshesReadbackAndOnlyPromotesWithVerifiedTiming() async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    let third = DisplayMode(ioModeID: 7, logicalWidth: 1920, logicalHeight: 1080,
+      pixelWidth: 3840, pixelHeight: 2160, refreshHz: 175, isNative: false)
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
+      requested: Self.smaller, achieved: Self.native))
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    let request = try #require(rig.modes.previewStatus(for: id))
+    #expect(request.state == "requested")
+    await settle(rig)
+    #expect(rig.modes.previewStatus(for: id)?.state == "failed")
+    rig.world.setCurrentMode(third, for: id)
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    #expect(rig.modes.preview?.unhonouredCommit?.achieved == third)
+    #expect(rig.modes.preview?.canKeep == false)
+    let mismatch = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
+    #expect(mismatch.contains("reported 3440 × 1440"))
+    #expect(mismatch.contains("recheck 1 reported 1920 × 1080, framebuffer 3840 × 2160"))
+
+    rig.world.setCurrentMode(Self.smaller, for: id)
+    rig.configurator.scanoutRead = { _ in ScanoutTiming(width: 3440, height: 1440, refreshHz: 60) }
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    #expect(rig.modes.preview?.canKeep == false)
+    rig.configurator.scanoutRead = nil
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    #expect(rig.modes.preview?.canKeep == false)
+
+    rig.configurator.scanoutRead = { _ in ScanoutTiming(width: 3440, height: 1440, refreshHz: 175) }
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    let current = try #require(rig.modes.preview)
+    #expect(current.canKeep)
+    #expect(current.secondsRemaining == 30)
+    #expect(rig.modes.previewStatus(for: id)?.state == "verified")
+    #expect(rig.modes.previewStatus(for: id)?.id == request.id)
+    #expect(await rig.modes.confirm(current) == .committed)
+    #expect(rig.modes.previewStatus(for: id)?.state == "kept")
+    #expect(rig.modes.resolutionProblem(for: id)?.ending == "verified on recheck and kept")
+    let result = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
+    #expect(result.contains("recheck 4 reported 2560 × 1080"))
+    #expect(result.contains("driven 3440 x 1440 at 175.000 Hz, verified"))
+  }
+
+  @Test func diagnosticsDistinguishLateLandingFromTheChoiceToRevert() async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
+      requested: Self.smaller, achieved: nil))
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    rig.world.setCurrentMode(Self.smaller, for: id)
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    let preview = try #require(rig.modes.preview)
+    #expect(preview.canKeep)
+    #expect(await rig.modes.revert(preview) == .reverted)
+    let result = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
+    #expect(result.contains("reported nothing readable"))
+    #expect(result.contains("recheck 1 reported 2560 × 1080"))
+    #expect(result.contains("verified · reverted by the person"))
+  }
+
+  @Test func scanoutFailurePreservesRevealedProvenanceOfRawReadback() async {
+    let rig = Self.rig()
+    let id = Self.panelID
+    let target = DisplayMode(ioModeID: 15, logicalWidth: 3440, logicalHeight: 1440,
+      pixelWidth: 6880, pixelHeight: 2880, refreshHz: 120, isNative: false, provenance: .coreGraphicsServices)
+    let raw = DisplayMode(ioModeID: 15, logicalWidth: 3440, logicalHeight: 1440,
+      pixelWidth: 6880, pixelHeight: 2880, refreshHz: 120, isNative: false)
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
+      requested: target, achieved: raw, scanoutTiming: .init(width: 2560, height: 1440, refreshHz: 120)))
+    rig.modes.select(target, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    #expect(rig.modes.preview == nil)
+    let report = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
+    let geometry = "3440 × 1440, framebuffer 6880 × 2880, 120 Hz, HiDPI, revealed"
+    #expect(report.contains("requested \(geometry) · reported \(geometry)"))
+    #expect(report.contains("scan-out timing check, driven 2560 x 1440 at 120.000 Hz"))
+    #expect(report.contains("restored automatically"))
+    #expect(!report.contains("recheck"))
+  }
+
+  @Test func twinDisplaysDoNotSharePreviewStatusAndAStalePreviewCannotStayVerified() async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    rig.world.attach(ConfiguredDisplay(id: Self.secondID, identity: rig.identity, name: "Twin", isBuiltIn: false),
+      modes: [Self.native, Self.smaller], current: Self.native, nativePixels: (width: 3440, height: 1440))
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    let preview = try #require(rig.modes.preview)
+    #expect(rig.modes.previewStatus(for: id)?.state == "verified")
+    #expect(rig.modes.previewStatus(for: Self.secondID) == nil)
+    rig.world.attach(ConfiguredDisplay(id: id, identity: Self.secondIdentity, name: "Other", isBuiltIn: false),
+      modes: [Self.native, Self.smaller], current: Self.native, nativePixels: (width: 3440, height: 1440))
+    #expect(rig.modes.liveReadings(for: [id])[id]?.preview == nil)
+    #expect(await rig.modes.confirm(preview) == .stale)
+    #expect(rig.modes.preview == nil)
+    rig.world.attach(ConfiguredDisplay(id: id, identity: rig.identity, name: "Panel", isBuiltIn: false),
+      modes: [Self.native, Self.smaller], current: Self.native, nativePixels: (width: 3440, height: 1440))
+    rig.modes.refreshCatalog(for: id)
+    #expect(rig.modes.previewStatus(for: id)?.state == "failed")
+  }
+
+  @Test func diagnosticsKeepLastFailedPreviewDespiteLaterSuccessAndReplug() async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    let target = DisplayMode(ioModeID: 15, logicalWidth: 3008, logicalHeight: 1692,
+      pixelWidth: 6016, pixelHeight: 3384, refreshHz: 240, isNative: false, provenance: .coreGraphicsServices)
+    #expect(rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value == "none recorded")
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
+      requested: target, achieved: Self.native))
+    rig.modes.select(target, on: id, from: .settings, surface: .guidedSetup)
+    await settle(rig)
+    let field = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 })
+    #expect(field.name == "last resolution problem")
+    #expect(field.value.contains("guided setup · framebuffer readback"))
+    #expect(field.value.contains("3008 × 1692, framebuffer 6016 × 3384"))
+    #expect(field.value.contains("240 Hz, HiDPI, revealed"))
+    #expect(field.value.contains("reported 3440 × 1440"))
+    #expect(field.value.contains("still outstanding"))
+    let recovery = try #require(rig.modes.preview)
+    #expect(await rig.modes.revert(recovery) == .reverted)
+    #expect(rig.modes.previewStatus(for: id)?.state == "reverted")
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    let preview = try #require(rig.modes.preview)
+    #expect(rig.modes.previewStatus(for: id)?.state == "verified")
+    #expect(await rig.modes.confirm(preview) == .committed)
+    rig.world.attach(ConfiguredDisplay(id: Self.secondID, identity: rig.identity, name: "Panel", isBuiltIn: false),
+      modes: [Self.native, Self.smaller], current: Self.smaller, nativePixels: (width: 3440, height: 1440))
+    let again = rig.modes.diagnosticsResolutionField(for: Self.secondID, scrub: { $0 })
+    #expect(again.value.contains("reverted by the person"))
+    #expect(again.value.contains("3008 × 1692"))
+  }
+
+  private static let local4K = DisplayMode(ioModeID: 96, logicalWidth: 3008, logicalHeight: 1692,
+    pixelWidth: 6016, pixelHeight: 3384, refreshHz: 240, isNative: false)
+
+  private static func remote1080p(hz: Double) -> DisplayMode {
+    DisplayMode(ioModeID: 88, logicalWidth: 1920, logicalHeight: 1080,
+      pixelWidth: 3840, pixelHeight: 2160, refreshHz: hz, isNative: false)
+  }
+
+  @Test func remoteAndLocalModesKeepTheirOwnRefreshRatesThroughARoundTrip() async throws {
+    let rig = Self.rig()
+    rig.configurator.updatesCurrentModeOnApply = true
+    let id = Self.panelID
+    let remote = Self.remote1080p(hz: 60)
+    let local = Self.local4K
+    rig.world.attach(ConfiguredDisplay(id: id, identity: rig.identity, name: "4K OLED", isBuiltIn: false),
+      modes: [local, remote], current: local, nativePixels: (width: 3840, height: 2160))
+    for mode in [remote, local] {
+      rig.modes.refreshCatalog(for: id)
+      rig.modes.select(mode, on: id, from: .panel, surface: .floatingPanel)
+      await settle(rig)
+      let preview = try #require(rig.modes.preview)
+      #expect(preview.canKeep)
+      #expect(await rig.modes.confirm(preview) == .committed)
+      #expect(rig.configurator.currentMode(for: id) == mode)
+    }
+  }
+
+  @Test(arguments: [false, true], [60.0, 240.0])
+  func rejectedHighRefreshSizeNeverSilentlyChangesRate(reverse: Bool, smallHz: Double) async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    let small = Self.remote1080p(hz: smallHz)
+    let large = Self.local4K
+    let prior = reverse ? large : small
+    let requested = reverse ? small : large
+    let alternate = DisplayMode(ioModeID: 23, logicalWidth: requested.logicalWidth,
+      logicalHeight: requested.logicalHeight, pixelWidth: requested.pixelWidth,
+      pixelHeight: requested.pixelHeight, refreshHz: requested.refreshHz == 240 ? 60 : 240, isNative: false)
+    rig.world.attach(ConfiguredDisplay(id: id, identity: rig.identity, name: "4K OLED", isBuiltIn: false),
+      modes: [prior, requested, alternate], current: prior, nativePixels: (width: 3840, height: 2160))
+    rig.modes.refreshCatalog(for: id)
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit:
+      .init(requested: requested, achieved: prior))
+    rig.modes.select(requested, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    rig.world.setCurrentMode(prior, for: id)
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    let recovery = try #require(rig.modes.preview)
+    let mismatch = try #require(recovery.unhonouredCommit)
+    #expect(mismatch.requested == requested)
+    #expect(mismatch.achieved == prior)
+    #expect(!recovery.canKeep)
+    #expect(DisplayModeCopy.recoveryInstruction(for: mismatch).contains("System Settings"))
+    #expect(await rig.modes.revert(recovery) == .reverted)
+    #expect(rig.configurator.currentMode(for: id) == prior)
+    #expect(!rig.world.applies.contains { $0.mode == alternate })
+  }
+
   @Test("One catalog refresh enumerates the display once")
   func refreshEnumeratesOnce() throws {
     let rig = Self.rig()
@@ -115,6 +395,10 @@ struct DisplayModeEnumerationTests {
       scanoutTiming: ScanoutTiming(width: 1280, height: 1024, refreshHz: 175)))
     await rig.modes.reapplyStoredModes()
     #expect(rig.world.applies.map { $0.mode.ioModeID } == [2, 1])
+    let diagnostics = rig.modes.diagnosticsResolutionField(for: Self.panelID, scrub: { $0 })
+    #expect(diagnostics.value.contains("scan-out timing check"))
+    #expect(diagnostics.value.contains("1280 x 1024 at 175.000 Hz"))
+    #expect(diagnostics.value.contains("restored automatically"))
     let report = try #require(rig.modes.report(for: Self.panelID))
     guard case let .failed(error) = report.notice else {
       Issue.record("An unsafe scan-out must remain a reported failure after recovery")

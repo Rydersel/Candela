@@ -1,18 +1,21 @@
 // Every image and video the page renders. Components import from here and
 // build no paths of their own, so the capture session has one file to edit.
 //
-// One of the five assets is a real capture of the shipped app: the checkup
-// report still, from a live run against the DELL U2725QE on the development
-// rig (2026-08-28). The setup, menu-bar-panel and health walkthroughs
-// are produced recordings of the real app (2026-08-31) with its measured
-// data on screen, re-encoded here. The dim and accumulation figures are not
-// assets at all: DimDemo.tsx and ExposureDemo.tsx draw them live.
+// The Automation screenshots show a local build running and after it exited.
+// Health, Profiles and the menu bar are recordings of the same three-display
+// setup. The saved checkup is a MAG 341C OLED report from August 2026.
 
+import automationActive from '../assets/captures/automation-active.webp'
+import automationFinished from '../assets/captures/automation-finished.webp'
 import healthFlowPoster from '../assets/captures/health-flow-poster-1280.webp'
 import healthFlowPoster960 from '../assets/captures/health-flow-poster-960.webp'
 import healthFlowPoster640 from '../assets/captures/health-flow-poster-640.webp'
 import healthFlowPoster480 from '../assets/captures/health-flow-poster-480.webp'
 import setupFlowPoster from '../assets/captures/setup-flow-poster.webp'
+import profileFlowPoster from '../assets/captures/profile-flow-poster.webp'
+import profileFlowVideo from '../assets/media/profile-flow.mp4'
+import profileFlowVideoHevc from '../assets/media/profile-flow-hevc.mp4'
+import panelFlowVideoHevc from '../assets/media/panel-flow-hevc.mp4'
 import panelFlowPoster from '../assets/captures/panel-flow-poster.webp'
 import checkupReportCapture from '../assets/captures/checkup-report-1280.webp'
 import checkupReportCapture960 from '../assets/captures/checkup-report-960.webp'
@@ -27,8 +30,7 @@ import panelFlowVideo from '../assets/media/panel-flow.mp4'
 export type Asset = {
   kind: 'image' | 'video'
   src: string
-  // An HEVC variant of the same cut, offered first where it is actually
-  // smaller (panel's HEVC came out larger than its H.264, so it has none).
+  // Offer the smaller HEVC cut first.
   // Tagged hvc1, which is the one tag Safari accepts; browsers that cannot
   // decode HEVC fall through to src.
   srcHevc?: string
@@ -53,9 +55,12 @@ export type Asset = {
 }
 
 type AssetKey =
+  | 'automationActive'
+  | 'automationFinished'
   | 'healthFlow'
   | 'setupFlow'
   | 'panelFlow'
+  | 'profileFlow'
   | 'checkupReport'
 
 // A poster is what MediaFrame shows whenever the video is not playing, which
@@ -66,6 +71,20 @@ type ImageAsset = Asset & { kind: 'image' }
 type VideoAsset = Asset & { kind: 'video'; poster: string }
 
 export const assets: Record<AssetKey, Asset> = {
+  automationActive: {
+    kind: 'image',
+    src: automationActive,
+    width: 2080,
+    height: 1384,
+    alt: 'Candela Automation shows Website build in Active sessions with its deadline and an End button.',
+  },
+  automationFinished: {
+    kind: 'image',
+    src: automationFinished,
+    width: 2080,
+    height: 1384,
+    alt: 'Candela Automation shows Website build in Recent sessions. Its Keep Awake session stopped at 2:43 PM.',
+  },
   healthFlow: {
     kind: 'video',
     src: healthFlowVideo,
@@ -75,7 +94,7 @@ export const assets: Record<AssetKey, Asset> = {
     sizes: '(min-width: 1200px) 640px, (min-width: 900px) 50vw, 100vw',
     width: 1920,
     height: 1080,
-    alt: "The Health page in motion: both displays with their hours and hottest areas, the provenance export, the measurement switches, and the Heat Map window opening on the live exposure map.",
+    alt: "From Health, the OLED heat map switches between exposure history and the current reading.",
   },
   setupFlow: {
     kind: 'video',
@@ -89,10 +108,20 @@ export const assets: Record<AssetKey, Asset> = {
   panelFlow: {
     kind: 'video',
     src: panelFlowVideo,
+    srcHevc: panelFlowVideoHevc,
     poster: panelFlowPoster,
     width: 1920,
     height: 1080,
-    alt: "Candela's menu bar panel in use: brightness dragged for every connected display, the volume slider, HDR switching on, and the resolution menu opening with its scaled sizes.",
+    alt: "Candela’s menu bar shows a brightness adjustment, the Keep Display Awake timer and lid-closed option, and scaled resolutions for the ultrawide.",
+  },
+  profileFlow: {
+    kind: 'video',
+    src: profileFlowVideo,
+    srcHevc: profileFlowVideoHevc,
+    poster: profileFlowPoster,
+    width: 1744,
+    height: 1186,
+    alt: 'The Evening profile dims the built-in display from 100% to 30%. Undo restores it without changing either external monitor.',
   },
   checkupReport: {
     kind: 'image',
@@ -100,7 +129,7 @@ export const assets: Record<AssetKey, Asset> = {
     srcSet: `${checkupReportCapture480} 480w, ${checkupReportCapture640} 640w, ${checkupReportCapture960} 960w, ${checkupReportCapture} 1280w`,
     sizes: '(min-width: 1200px) 640px, (min-width: 900px) 50vw, 100vw',
     width: 1280,
-    height: 938,
-    alt: 'A finished checkup report, one line per check, each line saying how the result was known: observed, refused, not observed, or self-reported.',
+    height: 930,
+    alt: 'A saved checkup report in Health shows the refresh rates Candela observed and the controls it could not check with HDR on.',
   },
 } satisfies Record<AssetKey, ImageAsset | VideoAsset>

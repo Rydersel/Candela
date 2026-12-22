@@ -5,9 +5,22 @@ import os
 /// The real `DisplayConfiguring`. Thin on purpose.
 public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   private let rejectedScanoutModes = RejectedScanoutModes()
+  private let twins = PublishedModeTwins()
   private let scanout: ScanoutProbe
 
   public init() { scanout = .live }
+
+  /// Enable only after the app has registered its display change callback.
+  public func startObservingPublishedTwins() { twins.start() }
+
+  /// Safe inside a display callback. No display calls or queued work.
+  public func invalidatePublishedTwins() { twins.invalidate() }
+
+  private func activeConnection(_ displayID: CGDirectDisplayID) -> String? {
+    guard CGDisplayIsActive(displayID) == 1, CGDisplayIsInMirrorSet(displayID) == 0,
+          CGDisplayIsInHWMirrorSet(displayID) == 0 else { return nil }
+    return scanoutDisplayKey(displayID)
+  }
 
   /// A test seam: the scan-out guard's reads and clock, so its real branching
   /// runs without a display.
@@ -40,8 +53,7 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     return "\(scanout.hardwareIdentity(displayID)):\(location)"
   }
 
-  private func allowedModes(_ pass: EnumerationPass, displayID: CGDirectDisplayID) -> [DisplayMode] {
-    let modes = Self.merged(pass)
+  private func allowedModes(_ modes: [DisplayMode], displayID: CGDirectDisplayID) -> [DisplayMode] {
     guard let key = scanoutDisplayKey(displayID) else { return modes }
     return modes.filter { !rejectedScanoutModes.contains($0, displayKey: key) }
   }
@@ -106,7 +118,7 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// two computed nothing but `!isHiDPI`, which `DisplayMode` already derives.
   /// Neither list corresponds to what Displays settings shows.
   public func modes(for displayID: CGDirectDisplayID) -> [DisplayMode] {
-    allowedModes(enumerate(displayID), displayID: displayID)
+    allowedModes(Self.merged(enumerate(displayID)), displayID: displayID)
   }
 
   public func modesWithheldByWireTimingGuard(for displayID: CGDirectDisplayID) -> Int {
@@ -186,8 +198,13 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// `kCGDisplayShowDuplicateLowResolutionModes`, measured on hardware at
   /// 132/132, 332/332 and 120/120 across three panels.
   public func currentMode(for displayID: CGDirectDisplayID) -> DisplayMode? {
+    currentMode(for: displayID, reusing: nil)
+  }
+
+  public func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode? {
     // Quarantine limits new choices, not evidence of what is still running.
-    Self.resolveCurrent(read: { achievedMode(for: displayID) }, in: Self.merged(enumerate(displayID)))
+    Self.resolveCurrent(read: { achievedMode(for: displayID) }, reusing: cached,
+                        in: Self.merged(enumerate(displayID)))
   }
 
   /// Resolved rather than looked up: the display can be running a duplicate the
@@ -200,9 +217,12 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// back its existing list, so it still pays for only one enumeration.
   /// The read is injected at the hardware boundary for tests without displays.
   static func resolveCurrent(
-    read: () -> DisplayMode?, in modes: @autoclosure () -> [DisplayMode]
+    read: () -> DisplayMode?, reusing cached: DisplayMode? = nil, in modes: @autoclosure () -> [DisplayMode]
   ) -> DisplayMode? {
     guard let mode = read() else { return nil }
+    // IDs can be reassigned and a revealed row can become published. Reuse
+    // only an exact published match, including ID, native flag and refresh.
+    if mode.provenance == .coreGraphics, mode == cached { return mode }
     return DisplayModeList.resolve(mode, in: modes())
   }
 
@@ -223,21 +243,28 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// The current mode is a live `CGDisplayCopyDisplayMode` read resolved into
   /// THIS list, not a call to `currentMode(for:)`, which would enumerate again.
   public func modeSnapshot(for displayID: CGDirectDisplayID) -> DisplayModeSnapshot {
+    let generation = twins.generation
     let pass = enumerate(displayID)
-    let modes = allowedModes(pass, displayID: displayID)
-    return Self.makeModeSnapshot(pass: pass, selectableModes: modes, readCurrent: { achievedMode(for: displayID) })
+    let merged = Self.merged(pass)
+    let modes = allowedModes(merged, displayID: displayID)
+    let live = achievedMode(for: displayID)
+    let snapshot = Self.makeModeSnapshot(allModes: merged, selectableModes: modes,
+                                         withheld: Self.withheld(pass), readCurrent: { live })
+    twins.observe(displayID: displayID, generation: generation, active: live, row: snapshot.current,
+                  published: pass.published, connection: { activeConnection(displayID) })
+    return snapshot
   }
 
   static func makeModeSnapshot(
-    pass: EnumerationPass, selectableModes modes: [DisplayMode], readCurrent: () -> DisplayMode?
+    allModes: [DisplayMode], selectableModes modes: [DisplayMode], withheld: Int, readCurrent: () -> DisplayMode?
   ) -> DisplayModeSnapshot {
     DisplayModeSnapshot(
       modes: modes,
-      current: Self.resolveCurrent(read: readCurrent, in: Self.merged(pass)),
+      current: Self.resolveCurrent(read: readCurrent, in: allModes),
       // Quarantine changes selectable rows, never the panel geometry that
       // subsequent scan-out checks and scaled-size policy depend on.
-      nativePixels: DisplayModeSnapshot.nativePixels(in: Self.merged(pass)),
-      withheldByWireTimingGuard: Self.withheld(pass)
+      nativePixels: DisplayModeSnapshot.nativePixels(in: allModes),
+      withheldByWireTimingGuard: withheld
     )
   }
 
@@ -268,7 +295,7 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     ) {
       switch mode.provenance {
       case .coreGraphics:
-        try applyPublishedMode(mode, to: displayID, scope: scope)
+        try applyPublishedMode(mode, to: displayID, scope: scope, restoring: !enforcesScanout)
       case .coreGraphicsServices:
         try applyRevealedMode(mode, to: displayID, scope: scope)
       case .synthesized:
@@ -304,7 +331,15 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     // Captured before a reconfiguration can change the enumerated framebuffer,
     // and only when there is a record to judge: the lookup is an enumeration.
     let native = before == nil ? nil : nativePixels()
-    try commit()
+    do {
+      try commit()
+    } catch let error as DisplayConfigError {
+      guard before != nil, let failure = error.unhonouredCommit, failure.scanoutTiming == nil else { throw error }
+      // A framebuffer failure exits before the timing check. Preserve what
+      // we already know about this controller for the recovery recheck.
+      throw DisplayConfigError(unhonouredCommit: .init(
+        requested: failure.requested, achieved: failure.achieved, hadScanout: true))
+    }
     // No record before means none after: a location the reader cannot match
     // (behind a hub, for one) would otherwise cost every apply the full
     // settle, each poll a recursive registry walk, on the calling thread.
@@ -460,11 +495,10 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// actually denotes, stage, commit, then read back what the display is
   /// actually running.
   private func applyPublishedMode(
-    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope
+    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope, restoring: Bool
   ) throws {
-    guard let cgMode = copyModes(displayID)
-      .first(where: { $0.0 == mode.ioModeID })?.1
-    else {
+    let published = copyModes(displayID)
+    guard var cgMode = published.first(where: { $0.0 == mode.ioModeID })?.1 else {
       throw DisplayConfigError(cgErrorCode: CGError.illegalArgument.rawValue)
     }
     // `ioModeID` is a POSITIONAL handle, not a stable identity: it is reassigned
@@ -482,6 +516,17 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     let resolved = Self.displayMode(ioModeID: mode.ioModeID, mode: cgMode)
     guard resolved.matchesGeometry(of: mode) else {
       throw DisplayConfigError(cgErrorCode: CGError.illegalArgument.rawValue)
+    }
+
+    if !restoring, let twin = twins.preferred(
+      displayID: displayID, requested: mode, resolved: resolved, scope: scope,
+      connection: { activeConnection(displayID) },
+      lookup: { id in
+        published.first { $0.0 == id }.map { Self.displayMode(ioModeID: id, mode: $0.1) }
+      },
+      current: { achievedMode(for: displayID) }
+    ), let observed = published.first(where: { $0.0 == twin.ioModeID }) {
+      cgMode = observed.1
     }
 
     let config = try beginDisplayConfiguration()

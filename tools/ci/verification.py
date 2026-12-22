@@ -11,7 +11,7 @@ def classify(paths):
     for path in paths:
         if path.startswith(('.github/workflows/', 'tools/ci/')):
             app = site = True
-        elif path.startswith('site/'):
+        elif path.startswith(('site/', 'docs/guide/')):
             site = True
         elif (path.endswith('.md') or path.startswith(('docs/', '.github/assets/', '.github/ISSUE_TEMPLATE/'))
               or path == 'LICENSE'):

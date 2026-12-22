@@ -130,21 +130,20 @@ public struct WindowObserver: Sendable {
     var covered = [Bool](repeating: false, count: PanelGrid.cellCount)
 
     for window in windows {
-      let coverage = transform.coverage(ofDisplayRect: window.bounds)
       let isStationary = (ages[window.windowID] ?? 0) >= Self.stationaryThresholdSeconds
-      // Front-to-back, unlike dominant area attribution. A partially covered
-      // cell cannot safely inherit the identity or age of a window behind it.
-      for cell in 0..<PanelGrid.cellCount where coverage[cell] > 1e-9 && !covered[cell] {
+      transform.forEachCoveredCell(ofDisplayRect: window.bounds) { cell, fraction in
+        if fraction > best[cell] {
+          best[cell] = fraction
+          owners[cell] = window.ownerName
+          stationary[cell] = isStationary
+        }
+        // Only the frontmost window may supply an identity for dimming.
+        guard !covered[cell] else { return }
         covered[cell] = true
-        if coverage[cell] >= 1 - 1e-9, window.layer == Self.normalWindowLayer {
+        if fraction >= 1 - 1e-9, window.layer == Self.normalWindowLayer {
           visibleWindows[cell] = window.windowID
           visibleOwners[cell] = window.ownerPID
         }
-      }
-      for cell in 0..<PanelGrid.cellCount where coverage[cell] > best[cell] {
-        best[cell] = coverage[cell]
-        owners[cell] = window.ownerName
-        stationary[cell] = isStationary
       }
     }
 

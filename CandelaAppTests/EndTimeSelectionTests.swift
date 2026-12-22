@@ -93,7 +93,7 @@ struct EndTimeSelectionTests {
     await model.endReset()
   }
 
-  @Test func editingAndCancellingDoNotApplyAndConfirmationUsesTheSelectedInstant() {
+  @Test func editingAndCancellingDoNotApplyAndConfirmationUsesTheSelectedInstant() async {
     let now = Date(timeIntervalSince1970: 1_000)
     var applied: [Date] = []
     let selection = EndTimeSelection(currentDeadline: nil, now: { now }) {
@@ -103,16 +103,16 @@ struct EndTimeSelectionTests {
     selection.deadline = Date(timeIntervalSince1970: 1_200)
     #expect(applied.isEmpty)
     selection.cancel()
-    #expect(!selection.confirm())
+    #expect(await !selection.confirm())
     #expect(applied.isEmpty)
     let next = EndTimeSelection(currentDeadline: nil, now: { now }) {
       applied.append($0)
       return nil
     }
     next.deadline = Date(timeIntervalSince1970: 1_234)
-    #expect(next.confirm())
+    #expect(await next.confirm())
     #expect(applied == [Date(timeIntervalSince1970: 1_234)])
-    #expect(!next.confirm())
+    #expect(await !next.confirm())
     #expect(applied.count == 1)
   }
 
@@ -132,7 +132,7 @@ struct EndTimeSelectionTests {
     #expect(!selection.canConfirm(deadline: now.addingTimeInterval(120)))
   }
 
-  @Test func timePassingWhileDialogIsOpenCannotStartAnExpiredTimer() {
+  @Test func timePassingWhileDialogIsOpenCannotStartAnExpiredTimer() async {
     var now = Date(timeIntervalSince1970: 1_000)
     var applied = false
     let selection = EndTimeSelection(currentDeadline: nil, now: { now }) { _ in
@@ -141,36 +141,36 @@ struct EndTimeSelectionTests {
     }
     selection.deadline = Date(timeIntervalSince1970: 1_100)
     now = Date(timeIntervalSince1970: 1_100)
-    #expect(!selection.confirm())
+    #expect(await !selection.confirm())
     #expect(!applied)
     #expect(selection.errorMessage != nil)
   }
 
-  @Test func refusedTargetKeepsDialogOpenAndDoesNotReportSuccess() {
+  @Test func refusedTargetKeepsDialogOpenAndDoesNotReportSuccess() async {
     let now = Date(timeIntervalSince1970: 1_000)
     var available = false
     let selection = EndTimeSelection(currentDeadline: now.addingTimeInterval(600), now: { now }) { _ in
       available ? nil : "Display disconnected"
     }
     #expect(selection.deadline == Date(timeIntervalSince1970: 1_600))
-    #expect(!selection.confirm())
+    #expect(await !selection.confirm())
     #expect(selection.errorMessage != nil)
     available = true
-    #expect(selection.confirm())
+    #expect(await selection.confirm())
   }
 
-  @Test func aNewChoiceClearsARefusalSoLiveValidationShowsThrough() {
+  @Test func aNewChoiceClearsARefusalSoLiveValidationShowsThrough() async {
     let now = Date(timeIntervalSince1970: 1_000)
     var refusal: String? = "Wait for the settings reset to finish."
     let selection = EndTimeSelection(currentDeadline: now.addingTimeInterval(600), now: { now }) { _ in
       refusal
     }
-    #expect(!selection.confirm())
+    #expect(await !selection.confirm())
     #expect(selection.errorMessage == "Wait for the settings reset to finish.")
     selection.deadline = now.addingTimeInterval(900)
     #expect(selection.errorMessage == nil)
     #expect(selection.canConfirm)
     refusal = nil
-    #expect(selection.confirm())
+    #expect(await selection.confirm())
   }
 }

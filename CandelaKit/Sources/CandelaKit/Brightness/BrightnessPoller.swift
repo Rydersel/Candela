@@ -33,6 +33,8 @@ public actor BrightnessPoller {
     public let isConverging: @Sendable () -> Bool
     /// Only externals vote on the cadence; see `BrightnessPollCadence.choose`.
     public let isExternal: Bool
+    /// A pending write should defer this read without changing the cadence.
+    fileprivate let canRead: @Sendable (UInt64) -> Bool
 
     public init(
       displayID: CGDirectDisplayID,
@@ -40,7 +42,8 @@ public actor BrightnessPoller {
       isNativeActive: @escaping @Sendable () -> Bool,
       adopt: @escaping @Sendable (Double, UInt64) -> Void,
       isConverging: @escaping @Sendable () -> Bool,
-      isExternal: Bool
+      isExternal: Bool,
+      canRead: @escaping @Sendable (UInt64) -> Bool = { _ in true }
     ) {
       self.displayID = displayID
       self.expected = expected
@@ -48,6 +51,7 @@ public actor BrightnessPoller {
       self.adopt = adopt
       self.isConverging = isConverging
       self.isExternal = isExternal
+      self.canRead = canRead
     }
   }
 
@@ -166,7 +170,7 @@ public actor BrightnessPoller {
       // bumps the controller's generation, so the adoption we hand back is
       // discarded as stale rather than clobbering the fresh write.
       let slot = target.expected()
-      guard let value = read(target.displayID) else { continue }
+      guard target.canRead(slot.generation), let value = read(target.displayID) else { continue }
       if !target.isConverging(), let expected = slot.value,
          abs(value - expected) <= tolerance {
         continue // our own write echoing back

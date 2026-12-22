@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir } from 'node:fs/promises'
+import { loadDocs } from './docs.mjs'
 import test from 'node:test'
 import {
   articleJsonLd,
@@ -41,6 +42,7 @@ test('htmlToAgentMarkdown keeps page content and removes browser chrome', () => 
     <header><a href="#main">Skip to content</a></header>
     <main id="main">
       <nav><a href="#features">Features</a></nav>
+      <div data-web-only><button>Finished</button></div>
       <img src="data:image/svg+xml,decorative" alt="" />
       <h1>The display software Apple forgot to ship.</h1>
       <p>Protect your panel with <strong>measured care</strong>.</p>
@@ -59,6 +61,7 @@ test('htmlToAgentMarkdown keeps page content and removes browser chrome', () => 
   assert.match(markdown, /# The display software Apple forgot to ship\./)
   assert.match(markdown, /Protect your panel with \*\*measured care\*\*\./)
   assert.match(markdown, /brew install candela/)
+  assert.doesNotMatch(markdown, /Finished/)
   assert.match(markdown, /Adaptive dimming keeps moving content bright\./)
   assert.match(markdown, /\[View the source\]\(https:\/\/github\.com\/rydersel\/candela\)/)
   assert.doesNotMatch(markdown, /Skip to content|Copyright Candela|Features|data:image|click to copy|you move the window|<main/)
@@ -333,4 +336,73 @@ test('research metadata gives the article and hub their canonical identities', (
   assert.equal(ld[1].itemListElement[1].name, 'Research')
   assert.equal(ld[1].itemListElement[1].item, 'https://candela.fyi/research/')
   assert.match(researchIndexMetadata(landingShell), /<title>Research \| Candela<\/title>/)
+})
+
+test('the manual includes every guide and keeps GitHub and website links usable', async () => {
+  const docs = await loadDocs(root)
+  const files = await readdir(new URL('../docs/guide/', root))
+  assert.deepEqual(docs.map(doc => doc.slug + '.md').sort(), files.filter(file => file.endsWith('.md')).sort())
+  const home = docs.find(doc => doc.path === '/docs/')
+  assert.ok(home.html.includes('href="/docs/cli/"'))
+  assert.ok(home.markdown.includes('](https://candela.fyi/docs/automation/#install-the-agent-skill)'))
+  const automation = docs.filter(doc => doc.group === 'Automation')
+  assert.deepEqual(automation.filter(doc => !doc.parent).map(doc => doc.slug), ['automation', 'cli'])
+  assert.deepEqual(automation.filter(doc => doc.parent === 'cli').map(doc => doc.slug), ['awake', 'display-cli', 'profile-cli'])
+  const setup = docs.find(doc => doc.slug === 'automation')
+  assert.ok(setup.html.includes('https://github.com/Rydersel/Candela/blob/main/Candela/Resources/candela/SKILL.md'))
+  assert.ok(setup.search.some(entry => entry.path === '/docs/automation/#install-the-agent-skill'))
+})
+
+test('Profiles and the CLI reference link to separate preview and apply examples', async () => {
+  const docs = await loadDocs(root)
+  const profile = docs.find(doc => doc.slug === 'profile-cli')
+  for (const slug of ['display-profiles', 'cli']) {
+    assert.ok(docs.find(doc => doc.slug === slug).links.includes(profile.path))
+  }
+  const examples = [...profile.markdown.matchAll(/```sh\n([^\n]+)\n```/g)].map(match => match[1])
+  assert.deepEqual(examples, [
+    'candela profile list',
+    'candela profile info "Evening"',
+    'candela --json profile apply "Evening" --dry-run',
+    'candela --json profile apply "Evening"',
+  ])
+})
+
+test('the CLI examples are readable without scripts and shell variables survive injection', async () => {
+  const page = (await loadDocs(root)).find(doc => doc.slug === 'awake')
+  for (const example of ['Overnight build', 'Lid closed', 'Quick test']) {
+    assert.ok(page.html.includes('>' + example + '</h3>'))
+  }
+  assert.ok(page.markdown.includes('candela awake stop --id "$id"'))
+  assert.ok(page.html.includes('candela awake --lid-closed --max 8h -- make build'))
+  const shell = '<div id="root"></div>'
+  const example = '<code>echo "$&"</code>'
+  assert.equal(injectAppMarkup(shell, example), '<div id="root">' + example + '</div>')
+})
+
+test('Getting started leads from Overview to the three installation methods', async () => {
+  const docs = await loadDocs(root)
+  const [home, installation] = docs.filter(doc => doc.group === 'Getting started')
+  assert.equal(installation.path, '/docs/installation/')
+  assert.ok(home.links.includes(installation.path))
+  assert.deepEqual(installation.outline.map(section => section.id), [
+    'download-for-mac', 'install-with-homebrew', 'build-from-github',
+  ])
+  assert.ok(installation.markdown.includes('brew install --cask rydersel/tap/candela'))
+  assert.ok(installation.markdown.includes('make build SIGNING=adhoc'))
+  assert.ok(installation.html.includes('https://github.com/Rydersel/Candela/blob/main/CONTRIBUTING.md#building'))
+})
+
+test('Support directs bug reports and hardware reports to the correct GitHub forms', async () => {
+  const docs = await loadDocs(root)
+  const report = docs.find(doc => doc.slug === 'report-a-bug')
+  assert.equal(report.group, 'Support')
+  for (const slug of ['troubleshooting', 'diagnostics']) {
+    assert.ok(docs.find(doc => doc.slug === slug).links.includes(report.path))
+  }
+  for (const name of ['bug_report.yml', 'hardware_report.yml']) {
+    const template = await readFile(new URL('../.github/ISSUE_TEMPLATE/' + name, root), 'utf8')
+    assert.ok(report.html.includes('https://github.com/Rydersel/Candela/issues/new?template=' + name))
+    if (name === 'bug_report.yml') assert.ok(template.includes('label: Diagnostics report'))
+  }
 })

@@ -39,23 +39,28 @@ struct SettingsSidebarSection: Identifiable {
 /// sidebar, the shell and the selection logic are untouched.
 @MainActor
 enum SettingsRegistry {
-  /// The ONE source of sidebar render order; ⌘1 onward index the same
-  /// flattened list. `PaneID.allCases` is deliberately not consulted: raw
+  /// The ONE source of sidebar render order.
+  /// `PaneID.allCases` is deliberately not consulted: raw
   /// values are on-disk schema and can only be appended to, so order lives here
   /// where it costs nothing to change.
   static let sections: [SettingsSidebarSection] = [
     SettingsSidebarSection(header: nil, gapAbove: false, panes: [.general]),
     SettingsSidebarSection(
-      header: "CARE", gapAbove: false, panes: [.health, .protection, .oledCare, .checkup]),
+      header: "CARE", gapAbove: false, panes: [.health, .protection, .oledCare]),
     SettingsSidebarSection(
       header: "CONTROLS", gapAbove: false,
-      panes: [.menuBar, .keyboard, .arrangement, .virtualDisplays]),
+      panes: [.menuBar, .keyboard, .arrangement, .virtualDisplays, .automation, .profiles]),
     SettingsSidebarSection(header: nil, gapAbove: true, panes: [.about]),
   ]
 
   /// Nameable so a test can pin the order against the render-order list
   /// rather than a screenshot.
   static var paneOrder: [PaneID] { sections.flatMap(\.panes) }
+
+  /// Reserve Checkup's former slot so moving it under Health keeps ⌘5 and
+  /// leaves ⌘6–9 on the same controls. Hints and handlers use this same list.
+  static let shortcutOrder: [PaneID] = Array(
+    paneOrder.flatMap { $0 == .oledCare ? [.oledCare, .checkup] : [$0] }.prefix(9))
 
   static var panes: [SettingsPaneDescriptor] {
     paneOrder.map(descriptor(for:))
@@ -120,10 +125,10 @@ enum SettingsRegistry {
       )
     // The CARE panes share one warm hue family so the section reads as one
     // identity, anchored on OLED Care's amber.
-    case .health:
+    case .health, .checkup:
       SettingsPaneDescriptor(
         // A trace, not a heart: what this pane shows is a record over time.
-        id: id, title: "Health", symbol: "waveform.path.ecg",
+        id: id.sidebarPane, title: "Health", symbol: "waveform.path.ecg",
         accent: SettingsAccent(
           accent: Color(red: 0.93, green: 0.72, blue: 0.38),
           secondary: Color(red: 0.82, green: 0.50, blue: 0.30)),
@@ -137,13 +142,21 @@ enum SettingsRegistry {
           secondary: Color(red: 0.72, green: 0.33, blue: 0.44)),
         content: { AnyView(ProtectionPane()) }
       )
-    case .checkup:
+    case .profiles:
       SettingsPaneDescriptor(
-        id: id, title: "Checkup", symbol: "checkmark.seal",
+        id: id, title: "Profiles", symbol: "square.3.layers.3d",
         accent: SettingsAccent(
-          accent: Color(red: 0.90, green: 0.67, blue: 0.45),
-          secondary: Color(red: 0.78, green: 0.45, blue: 0.40)),
-        content: { AnyView(CheckupPane()) }
+          accent: Color(red: 0.30, green: 0.70, blue: 0.82),
+          secondary: Color(red: 0.30, green: 0.41, blue: 0.84)),
+        content: { AnyView(ProfilesPage()) }
+      )
+    case .automation:
+      SettingsPaneDescriptor(
+        id: id, title: "Automation", symbol: "terminal",
+        accent: SettingsAccent(
+          accent: Color(red: 0.22, green: 0.60, blue: 0.76),
+          secondary: Color(red: 0.31, green: 0.42, blue: 0.84)),
+        content: { AnyView(AutomationPane()) }
       )
     case .about:
       SettingsPaneDescriptor(

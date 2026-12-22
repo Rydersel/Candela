@@ -14,9 +14,10 @@ SCRIPT = Path(__file__).with_name('verification.py')
 
 class ScopeTests(unittest.TestCase):
     def test_documentation_needs_no_expensive_suite(self):
-        self.assertEqual(classify(['README.md', 'docs/guide/checkup.md', '.github/assets/icon.png']), (False, False))
+        self.assertEqual(classify(['README.md', 'docs/HARDWARE.md', '.github/assets/icon.png']), (False, False))
 
     def test_site_includes_its_markdown_and_configuration(self):
+        self.assertEqual(classify(['docs/guide/checkup.md']), (False, True))
         self.assertEqual(classify(['site/src/content/guides/oled.md', 'site/package-lock.json']), (False, True))
 
     def test_app_and_unknown_files_require_app_verification(self):

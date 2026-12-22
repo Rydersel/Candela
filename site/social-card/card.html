@@ -173,7 +173,7 @@
   .card.hero .headline { font-size: 108px; margin: auto 0 0; }
   .card.hero .meta { margin: 52px 0 auto; }
   .card.hero .win-display { left: 1160px; top: 90px; width: 1140px; }
-  .card.hero .win-menubar { left: 2120px; top: 50px; width: 260px; }
+  .card.hero .win-menubar { left: 2150px; top: 50px; width: 230px; }
   .card.hero .win-health  { left: 1440px; top: 600px; width: 940px; }
   .card.hero .win-heatmap { left: 1040px; top: 900px; width: 420px; }
   .card.hero .frame { position: absolute; inset: 0; border: 4px solid rgba(232, 161, 58, 0.62); border-radius: 28px; z-index: 10; }
@@ -198,7 +198,7 @@
     </div>
     <div class="headline">The display software<br>Apple forgot to ship<span class="wick">.</span></div>
     <div class="meta">
-      <div class="pillars">Panel health<span class="dot">&middot;</span>Burn-in protection<span class="dot">&middot;</span>Monitor checkup<span class="dot">&middot;</span>Every control</div>
+      <div class="pillars">Panel health<span class="dot">&middot;</span>Burn-in protection<span class="dot">&middot;</span>Display profiles<span class="dot">&middot;</span>CLI and automation</div>
       <div class="foss">Free and open source</div>
     </div>
   </div>
@@ -238,7 +238,7 @@ if (Q.get('windows') || Q.get('hero')) {
     stage.appendChild(img);
   }
   card.insertBefore(stage, card.querySelector('.content'));
-  document.querySelector('.pillars').innerHTML = 'Panel health<span class="dot">&middot;</span>Burn-in protection<br>Monitor checkup<span class="dot">&middot;</span>Every control';
+  document.querySelector('.pillars').innerHTML = 'Panel health<span class="dot">&middot;</span>Burn-in protection<br>Display profiles<span class="dot">&middot;</span>CLI and automation';
   if (!Q.get('hero')) document.querySelector('.foss').innerHTML = 'Free and open source<span class="dot">&middot;</span>candela.fyi';
 }
 if (Q.get('hero')) {

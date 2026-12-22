@@ -105,8 +105,7 @@ struct ScanoutTimingTests {
     let native = mode(.coreGraphics, pixels: (3440, 1440), native: true)
     let revealed = mode(.coreGraphics, id: 2)
     let snapshot = CoreGraphicsDisplayConfigurator.makeModeSnapshot(
-      pass: (published: [native, revealed], revealed: nil),
-      selectableModes: [revealed], readCurrent: { revealed })
+      allModes: [native, revealed], selectableModes: [revealed], withheld: 0, readCurrent: { revealed })
     #expect(snapshot.modes == [revealed])
     #expect(snapshot.nativePixels?.width == 3440)
     #expect(snapshot.nativePixels?.height == 1440)
@@ -124,8 +123,8 @@ struct ScanoutTimingTests {
     let active = mode()
     let safe = mode(.coreGraphics, pixels: (3440, 1440), native: true, id: 2)
     let snapshot = CoreGraphicsDisplayConfigurator.makeModeSnapshot(
-      pass: (published: [safe], revealed: .init(modes: [active], dropped: .init())),
-      selectableModes: [safe], readCurrent: { active })
+      allModes: [safe, active], selectableModes: [safe], withheld: 1, readCurrent: { active })
+    #expect(snapshot.withheldByWireTimingGuard == 1)
     #expect(snapshot.current == active)
     #expect(snapshot.modes == [safe])
   }
@@ -237,6 +236,21 @@ struct ScanoutTimingTests {
 
   private let previous = ScanoutTiming(width: 3440, height: 1440, refreshHz: 175)
   private let foreign = ScanoutTiming(width: 2560, height: 1440, refreshHz: 120)
+
+  @Test func framebufferFailureCarriesPrecommitTimingSupportWithoutReadingAgain() throws {
+    let script = ScriptedScanout([previous])
+    let configurator = CoreGraphicsDisplayConfigurator(scanout: script.probe)
+    let target = mode()
+    let error = try #require(throws: DisplayConfigError.self) {
+      try configurator.guardedApply(target, to: 42, enforcesScanout: true,
+        nativePixels: { (3440, 1440) }, achieved: { nil }) {
+          throw DisplayConfigError(unhonouredCommit: .init(requested: target, achieved: nil))
+        }
+    }
+    #expect(error.unhonouredCommit?.hadScanout == true)
+    #expect(error.unhonouredCommit?.scanoutTiming == nil)
+    #expect(script.reads == 1)
+  }
 
   @Test func aLateRecordFromThePreviousApplyCannotWithholdTheNextMode() throws {
     // B's pre-apply reading is still the old timing, then A's late timing lands

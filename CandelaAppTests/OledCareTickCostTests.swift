@@ -1,3 +1,4 @@
+import AppKit
 import CandelaKit
 import CoreGraphics
 import Foundation
@@ -24,6 +25,61 @@ struct OledCareTickCostTests {
         unfocusedDimSeconds: 300, unfocusedDimBrightness: 0.5)),
       unfocusedDimEnabled: false, hoursTracking: true, telemetryEnabled: true,
       windowObservationEnabled: false)
+  }
+
+  @Test("Moving the pointer updates hover every batch without refreshing geometry every batch")
+  func pointerOnlyMovementKeepsTheWindowFollowInterval() {
+    var state = enrolled()
+    let start = SuspendingClock.now
+    var refreshes: [Int] = []
+    for step in 0...10 {
+      let point = CGPoint(x: step * 10, y: 5)
+      state.updateAdaptiveActivity(.init(
+        isFocusedDisplay: true, frontmostPID: 7, pointerPosition: point))
+      #expect(state.adaptiveActivity.pointerPosition == point)
+      if state.takeNominationRefresh(at: start + .milliseconds(step * 100)) {
+        refreshes.append(step)
+      }
+    }
+    #expect(refreshes == [0, 10])
+  }
+
+  @Test("A change of app or focused display immediately refreshes window geometry")
+  func focusChangesInvalidateGeometry() {
+    var state = enrolled()
+    let start = SuspendingClock.now
+    for (step, activity) in [
+      AdaptiveRegionProtection.Activity(isFocusedDisplay: true, frontmostPID: 7, pointerPosition: .zero),
+      .init(isFocusedDisplay: true, frontmostPID: 8, pointerPosition: .zero),
+      .init(isFocusedDisplay: false, frontmostPID: 8, pointerPosition: .zero),
+      .init(isFocusedDisplay: nil, frontmostPID: 8, pointerPosition: .zero),
+    ].enumerated() {
+      state.updateAdaptiveActivity(activity)
+      let refresh = state.takeNominationRefresh(at: start + .milliseconds(step * 100))
+      #expect(refresh)
+    }
+  }
+
+  @Test("Window changes within one app bypass the throttle while typing and scrolling do not")
+  func sameAppWindowChangesRefreshGeometry() {
+    var state = enrolled()
+    let start = SuspendingClock.now
+    let activity = AdaptiveRegionProtection.Activity(
+      isFocusedDisplay: true, frontmostPID: 7, pointerPosition: .zero)
+    state.updateAdaptiveActivity(activity)
+    let first = state.takeNominationRefresh(at: start)
+    #expect(first)
+    func refresh(_ type: NSEvent.EventType, modifiers: NSEvent.ModifierFlags = []) -> Bool {
+      state.updateAdaptiveActivity(activity,
+        windowChange: OledCareCoordinator.mayChangeWindows(type, modifiers: modifiers))
+      return state.takeNominationRefresh(at: start + .milliseconds(100))
+    }
+    #expect(!refresh(.mouseMoved))
+    #expect(!refresh(.scrollWheel))
+    #expect(!refresh(.keyDown, modifiers: .shift))
+    #expect(refresh(.leftMouseDown))
+    #expect(refresh(.leftMouseDragged))
+    #expect(refresh(.keyDown, modifiers: .command))
   }
 
   /// The IOKit power-source copy is read at the 60 s decision point, never on
@@ -90,6 +146,45 @@ struct OledCareTickCostTests {
       into: &captures)
     #expect(state.lastSampleAt == now - .seconds(61))
     #expect(counter.reads == 0)
+    #expect(captures.isEmpty)
+  }
+
+  @Test("Low battery defers all overdue panels without consuming their sampling slots")
+  func lowBatteryRetriesOnceAcrossPanelsAndRecovers() {
+    let counter = ReadCount()
+    let coordinator = OledCareCoordinator(windowList: { _ in [] }, lowBattery: {
+      counter.reads += 1
+      return counter.reads <= 2
+    })
+    let target = OledTelemetryTarget(panel: Self.absentDisplay, topology: MirrorTopology([]))
+    let other = OledTelemetryTarget(panel: Self.absentDisplay - 1, topology: MirrorTopology([]))
+    let start = SuspendingClock.now
+    var first = enrolled()
+    var second = enrolled()
+    first.lastSampleAt = start - .seconds(61)
+    var captures: [OledCareCoordinator.CaptureRequest] = []
+    func tick(at now: SuspendingClock.Instant) {
+      coordinator.updateTelemetry(for: "first", state: &first, dimState: .active,
+        on: target, panelIsAwake: true, at: now, into: &captures)
+      coordinator.updateTelemetry(for: "second", state: &second, dimState: .active,
+        on: other, panelIsAwake: true, at: now, into: &captures)
+    }
+
+    for step in 0..<50 { tick(at: start + .milliseconds(100 * step)) }
+    #expect(counter.reads == 1)
+    tick(at: start + .seconds(5))
+    tick(at: start + .milliseconds(9_999))
+    #expect(counter.reads == 2)
+    #expect(first.lastSampleAt == start - .seconds(61))
+    #expect(second.lastSampleAt == nil)
+
+    // A healthy reading never exempts another display from checking power.
+    tick(at: start + .seconds(10))
+    #expect(counter.reads == 4)
+    #expect(first.lastSampleAt == start + .seconds(10))
+    #expect(second.lastSampleAt == first.lastSampleAt)
+    tick(at: start + .seconds(11))
+    #expect(counter.reads == 4)
     #expect(captures.isEmpty)
   }
 

@@ -100,6 +100,72 @@ struct SharedDimRecoveryTests {
 @MainActor
 struct LaunchDimRecoveryTests {
   @Test(arguments: [false, true])
+  func wakingBeforeTheWireReopensRestoresTheLatestBrightness(edited: Bool) async throws {
+    let key = "app-tests-wake-dim-\(UUID().uuidString)"
+    defer { clearPrefs(key) }
+    let prefs = DisplayPrefs(persistenceKey: key)
+    prefs.combinedSwitchingPoint = -8
+    let writer = FakeDDCWriter()
+    writer.readAnswer = (80, 100)
+    let model = makeModel(key: key, writer: writer)
+    await model.refresh()
+    await model.recoverInterruptedDims()
+    let panel = try #require(model.controller(for: 901))
+    panel.beginTemporaryDim(factor: 0.5)
+    await panel.waitForPendingWrites()
+    #expect(writer.writes.last?.value == 40)
+    writer.readAnswer = (40, 100)
+
+    var changes = model.displayManager.topologyChanges.makeAsyncIterator()
+    model.displayManager.noteSleep()
+    model.displayManager.noteWake()
+    panel.endTemporaryDim()
+    if edited { panel.setBrightness(0.65) }
+    await panel.waitForPendingWrites()
+    #expect(prefs.temporaryDimEngaged)
+    #expect(writer.writes.last?.value == 40)
+    _ = await changes.next()
+    await model.refresh(settling: true)
+
+    #expect(writer.writes.filter { $0.command == 0x10 }.map(\.value) == [40, edited ? 65 : 80])
+    #expect(panel.brightness == (edited ? 0.65 : 0.8))
+    #expect(UserDefaults.standard.double(forKey: "combinedBrightness.\(key)") == (edited ? 0.65 : 0.8))
+    #expect(!prefs.temporaryDimEngaged)
+  }
+
+  @Test func aDimmedPanelReturnsOnANewIDWithoutRestoringOntoItsReplacement() async throws {
+    let key = "app-tests-replug-dim-\(UUID().uuidString)"
+    let other = "app-tests-replacement-\(UUID().uuidString)"
+    defer { clearPrefs(key); clearPrefs(other) }
+    let prefs = DisplayPrefs(persistenceKey: key)
+    prefs.combinedSwitchingPoint = -8
+    let original = FakeDDCWriter()
+    original.readAnswer = (80, 100)
+    var entries = [entry(id: 901, key: key, writer: original)]
+    let model = AppModel(
+      shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(), audioDevices: FakeAudio(),
+      discoverDisplays: { _ in .init(controlled: entries, report: .notEnumerated) })
+    await model.refresh()
+    await model.recoverInterruptedDims()
+    let panel = try #require(model.controller(for: 901))
+    panel.beginTemporaryDim(factor: 0.5)
+    await panel.waitForPendingWrites()
+
+    let replacement = FakeDDCWriter()
+    entries = [entry(id: 901, key: other, writer: replacement)]
+    await model.refresh(settling: true)
+    #expect(prefs.temporaryDimEngaged)
+    let reconnected = FakeDDCWriter()
+    reconnected.readAnswer = (40, 100)
+    entries.append(entry(id: 902, key: key, writer: reconnected))
+    await model.refresh(settling: true)
+    #expect(replacement.writes.isEmpty)
+    #expect(reconnected.writes.filter { $0.command == 0x10 }.map(\.value) == [80])
+    #expect(!prefs.temporaryDimEngaged)
+    #expect(model.controller(for: 902)?.brightness == 0.8)
+  }
+
+  @Test(arguments: [false, true])
   func aLiveTwinDepartureCannotClearTheSharedMarkerDuringRecovery(beginsDuringRecovery: Bool) async throws {
     let key = "app-tests-departed-dim-\(UUID().uuidString)"
     defer { clearPrefs(key) }

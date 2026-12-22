@@ -1,189 +1,84 @@
 # OLED care
 
-An OLED panel wears where bright, unchanging content sits. Candela keeps that
-record per display and acts on it, which is two separate jobs: **Health**
-watches and **OLED Care** dims.
+Open **Settings → OLED Care** to set up dimming and measurement for each screen. Open **Health** to review panel hours, exposure and checkups together.
 
 ## Enrolling a display
 
-Settings has an **OLED Care** pane with one card per external display. Opening
-a card gives that display its own page, and the switch at the top is
-**Enroll this display in OLED care**. Enrolling applies the recommended
-settings: dim to 50% after 5 idle minutes, dim while the screen is locked, and
-count hours of use. Nothing changes until the display has actually been idle
-for a while, everything can be changed afterwards, and nothing outside that
-display is touched.
+Choose an external display and turn on **Enroll this display in OLED care**. By default, Candela dims to 50% after five idle minutes, dims while locked and counts hours of use.
 
-Enrollment is per display, and it gates all of OLED care: a display you never
-enroll is never dimmed, never measured, never attributed by app and never
-counted for hours. Turning a measurement switch on for an unenrolled display
-records nothing, so enroll it first.
+You can change each setting. Candela only dims or measures enrolled displays.
 
 ## Dimming
 
-All of it is on the display's OLED Care page, under **Dimming**. Idle,
-unfocused, blackout and regional dimming draw dark overlays. Lock dimming
-uses a temporary brightness adjustment because overlays cannot cover the
-macOS lock screen. Your saved brightness setting stays unchanged.
+Under **Dimming**, choose when Candela should darken this screen. Your saved brightness stays the same.
 
-- **Idle dim.** After a set number of minutes with no keyboard or mouse
-  activity anywhere on the Mac, the display dims to a level you choose. Video
-  playback, calls and anything else that holds the screen awake postpone it.
-- **Dim while the screen is locked.** Same brightness as the idle dim. A key or
-  click lifts it while the screen stays locked, and it comes back after the
-  idle time.
-- **Turn the screen black after longer.** A full blackout after a longer idle
-  period. The click that wakes it is discarded, so nothing is clicked by
-  accident. A key press wakes it too, but that key reaches whichever app you
-  were using.
-- **Dim while this display has nothing in focus.** For the display you are not
-  working on. Only clicking into it brings it back, not typing elsewhere.
-- **Automatic static-region dimming.** Bright, stable regions in background
-  windows can dim a little while you work. Your foreground app stays undimmed across
-  displays, as does the entire window under your pointer. After the pointer
-  leaves a window, it stays clear for two seconds, then eligible regions fade
-  back to their dimmed level over one second. Other background windows remain
-  protected, including other windows belonging to the same app. Full-screen
-  content and anything holding the display awake suspend this protection. Regional dimming is also withheld while Candela
-  itself is foreground, because its windows are excluded from capture. This
-  setting is **off by default** and needs both
-  measurement settings on the Health pane, plus the Screen Recording
-  permission that brightness measurement uses. While it is on and either
-  setting is off for that display, its row says which and offers a button that
-  turns them on; with both on and Screen Recording not granted, the row says
-  no static regions are dimmed until it is.
+- **Idle dim** starts after a period without keyboard or mouse activity anywhere on the Mac. Playback, calls and other activity that keeps the screen awake can delay it.
+- **Dim while the screen is locked** uses the idle brightness. A key or click lifts it temporarily without unlocking the Mac.
+- **Turn the screen black after longer** blacks out the screen after a longer idle period. Click to wake it without activating anything. A key press also wakes it but reaches the active app.
+- **Dim while this display has nothing in focus** darkens an unused display. Click into it to restore brightness.
 
 ### Pause dimming temporarily
 
-In the menu bar panel, the care status line under an enrolled display's name
-is itself the control: click it for **Pause Dimming for 15 Minutes**, **Pause
-Dimming for 1 Hour** and **Pause Dimming Until…**, which opens a window for
-choosing a date and time up to a year ahead. The display's OLED Care page has
-the same three choices in its **Pause Dimming** menu under **Dimming**. While a
-pause runs, the status reads "Dimming paused until" and the end time, and
-**Resume Now** ends the pause early. A mirrored display, or one showing a
-checkup field, is already held undimmed for that reason, so its OLED Care page
-keeps naming that reason during a pause.
+Choose **Pause Dimming** for 15 minutes, an hour or until a time you choose. **Resume Now** ends the pause. Measurements and panel hours continue. You can also [pause from the menu bar](everyday-controls.md#pause-oled-dimming).
 
-A pause immediately lifts idle, unfocused, blackout, regional and lock dimming
-for that display. Health measurement and hours keep running under their usual
-conditions. It does not change enrollment, saved dimming settings or macOS
-sleep behavior.
+### Automatic static-region dimming
 
-The pause follows the display across reconnects and its deadline includes
-time spent asleep. Dimming resumes with a fresh idle interval, and regional
-protection gathers fresh evidence. Quitting Candela, resetting its settings
-or turning off that display's enrollment clears the pause.
+This optional setting dims bright areas that stay still in background windows. Turn on both [measurement options](oled-care.md#measurement-and-the-heat-map) and grant Screen Recording access first.
 
-### How adaptive regional protection decides
+Your foreground app and the window under the pointer stay clear. Full-screen content, apps keeping the display awake and Candela’s own foreground windows suspend this protection.
 
-The detector compares spatial fingerprints from the existing once-per-minute
-captures. A region needs six matching samples spanning at least five minutes,
-bright content, and a stationary window fully covering the cell. A changed
-sample or window owner restarts that region's evidence. A cell shared by
-multiple windows is left alone.
+**Leave regional dimming off when judging colour or brightness.** A paused video or photo can look static to the detector.
 
-An eligible region normally receives a 15% dark overlay. Once at least 30
-exposure samples have accumulated, regions above the panel's average recorded
-exposure receive a proportional increase, capped at 25% at twice the average.
-History alone never makes a dark, changing, or actively used region eligible.
-This is an exposure-based policy, not a calibrated prediction of physical wear.
+<details>
+<summary>How adaptive regional protection decides</summary>
 
-Dimming tapers inward at a region's edges and corners to reduce visible box
-boundaries. The interior retains its eligible depth; narrow or isolated regions
-receive less dimming. This taper does not make additional cells eligible and
-does not change the uniform idle-dimming or exposure-compensation masks.
+Candela looks for six matching samples across at least five minutes. A bright region must sit inside a single stationary window. A change in content or window ownership restarts the check.
 
-A gap longer than 90 seconds, a failed capture, sleep, display reconfiguration,
-or disabling the required settings discards temporary detection evidence.
-Protection needs fresh samples before it can resume. Your cumulative exposure
-history is retained and does not automatically decay; it begins when you enable
-measurement and cannot account for earlier use of the display.
+Eligible regions normally dim by 15%. After 30 exposure readings, regions with above-average exposure can dim by up to 25%. Edges taper to soften visible boundaries.
 
-The detector retains only coarse brightness values and per-region fingerprints,
-not screenshots. It can miss motion between samples or changes too small to
-alter a fingerprint. A paused video or photograph is still static content;
-focus is a useful signal, not proof of what you are looking at. Keep regional
-dimming off when judging colors or brightness. Other apps' overlays that macOS
-omits from capture cannot be accounted for, and the exposure map is not a
-measurement of the panel's actual light output.
+After the pointer leaves a window, it stays clear for two seconds, then eligible regions fade back over one second.
+
+Sleep, a display change, a failed capture, a gap over 90 seconds or disabling measurement resets these checks. Your cumulative exposure history stays intact.
+
+Candela retains coarse brightness values and regional fingerprints. It can miss motion between readings and overlays macOS excludes from capture.
+
+</details>
 
 ## Screen chrome
 
-The OLED Care pane also has a **Screen Chrome** section that applies to the
-whole Mac rather than one display: one switch each for automatically hiding the
-menu bar and the Dock, the two pieces of interface that sit in the same pixels
-for hours. These write the same system settings you would set in System
-Settings, and Candela says so if macOS does not take the change.
+**Screen Chrome** lets you automatically hide the menu bar and Dock to reduce static content. These settings affect the whole Mac.
 
 ## Measurement and the heat map
 
-Measurement lives on the **Health** pane, per display, with a switcher when
-more than one display is attached. Two independent switches:
+Select an enrolled display and open **Measurement**. You can enable either option independently. Both pause on battery at 20% charge or less.
 
-- **Measure how bright each part of this display is.** Needs macOS to grant
-  Screen Recording. It takes one reading a minute while the display is awake
-  and in use, reduces each to a coarse grid of mean brightness (24 cells across
-  by 10 down), and accumulates that into the exposure map. No image is stored
-  and nothing on your screen can be reconstructed from a grid that size. This is
-  the only place in the app that asks for Screen Recording. **Off by default.**
-- **Note which apps are on this display.** Needs no permission. It reads each
-  on-screen window's position and the name of the app that owns it, never
-  window titles and never their contents. This is what puts an app's name next
-  to an area of the display. **On by default.**
+- **Measure how bright each part of this display is** is off by default and requires Screen Recording. Once a minute during use, Candela reduces the image to a 24 × 10 brightness grid. It discards the screenshot.
+- **Note which apps are on this display** is on by default and needs no permission. Candela records window positions and app names. Window titles and contents stay private.
 
-Both pause while the Mac is running on battery at 20% charge or less.
+Choose **Open Heat Map** in Health or open it from the display’s OLED Care page. The map reflects exposure since measurement began. It can’t measure physical wear or account for earlier use.
 
-The **Heat Map** window (from the display's OLED Care page, or **Open Heat
-Map** on a Health card) is the map itself, in the panel's own geometry, so a
-rotated display accumulates wear where the wear actually is. It states which of
-three things it is showing:
+| Status | What it means |
+| --- | --- |
+| Measured | Brightness is relative to this display’s average. |
+| Not enough readings yet | The map needs at least 30 readings before showing figures. |
+| Estimated | Brightness measurement is off. App activity can show where windows spent time, but there’s no brightness map. |
 
-- **Measured.** Enough readings recorded to say something. Figures are relative
-  to this display's own average, never an absolute luminance.
-- **Not enough readings yet.** Under 30 readings, no figures are shown at all,
-  because there is nothing to be right about yet.
-- **Estimated: brightness is not being measured.** Measuring is off, so nothing
-  comes from the screen itself. What remains is window geometry: which app held
-  which part of the display, and for how long. There is no heat map in this
-  state, because a map drawn without readings would imply a currency it does
-  not have.
-
-If measuring is on but macOS has withdrawn Screen Recording, the window says so
-rather than quietly recording nothing. History recorded before that point is
-kept.
+If macOS revokes Screen Recording access, the window shows a warning. Existing readings stay on your Mac.
 
 ## Panel hours
 
-**Count hours of use**, also on the Health pane, counts while the display is
-awake and not mirrored, and keeps the count per display even when it is
-unplugged. One honest limit: a display switched off at the monitor itself can
-still be counted, because macOS reports a blanked display as awake and there is
-no layer at which the difference is observable.
+**Count hours of use** counts time while macOS reports the display awake and unmirrored. The total survives disconnects. If you switch off a monitor with its power button, macOS may still count it as awake.
 
 ## The provenance record
 
-Each display's card on the Health pane has **Export provenance...** and **Copy
-summary**. A provenance record bundles that display's hours, exposure history
-and checkup runs into one file carrying a hash of its own contents, so it can
-go with the display when you sell or return it. The record states in its own
-text that its data is self-reported: it corroborates, it does not certify.
-**Check a provenance file** on the Checkup pane verifies that a record somebody
-sends you still matches its hash. Nothing is sent anywhere by the app itself.
+Under **Health**, choose **… → Export provenance…** to save one display’s hours, exposure history and checkups together. Choose **Copy summary** for a shorter record.
+
+**Check a provenance file** compares a file with its saved hash. The data is self-reported and can’t certify the panel’s condition. Candela uploads nothing.
 
 ## Write-only displays
 
-Some monitors accept commands over the cable but answer every read with zeros.
-None of OLED care depends on reading from the display. The dimming is an
-overlay Candela draws, the exposure readings come from the screen contents, and
-the hours come from macOS, so a write-only panel gets the same care as any
-other. What such a panel cannot do is tell Candela its current brightness, so
-the brightness value you see is the last one Candela sent, tracked and saved.
-Which sort of panel you have is stated on the display's Diagnostics page.
+OLED care works even when a monitor accepts commands but reports zeros. For these displays the brightness slider shows the last value Candela sent. Check [Diagnostics](diagnostics.md) to see whether your monitor supports readback.
 
 ## Safe Mode
 
-Hold Shift while launching Candela and, for that session, no display is dimmed,
-no hours are counted and no measurements are taken. Everything recorded before
-that session is kept, and the panes that would otherwise describe behaviour
-that is not happening say so on screen.
+Hold Shift while opening Candela to pause dimming, measurements and hours for one session. Existing history stays intact.

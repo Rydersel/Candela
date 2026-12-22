@@ -1,29 +1,24 @@
-# Remembering a display setup
+# Saved layouts
 
-Candela can remember the positions and rotations of a set of displays and
-restore them when that set reconnects or Candela starts. For moving displays on
-the map or choosing the main display, see [Arrangement](arrangement.md).
+Candela can restore display positions and rotations when the same monitors reconnect or when the app starts. For brightness, volume and resolution, use [display profiles](display-profiles.md).
 
-When you first arrange displays in Candela and choose **Keep**, **Remember this
-display setup** is selected in the confirmation. Uncheck it if you only want to
-change the current arrangement. Installing or opening Candela alone does not
-enable restoration, and an existing decision to turn it off stays off.
+## Save a layout
 
-You can also enable **Remember display rotations and positions** in
-**Settings → Arrangement → Saved Display Setups**. This saves the current setup. Finish any active display-change preview first.
-Keeping subsequent arrangement or rotation changes in Candela updates it.
-Changes made in System Settings are left alone while the displays stay connected;
-the saved setup is used on their next reconnect. Turn restoration off to let
-macOS handle reconnects instead.
+1. Open **Settings → Arrangement** and [position your displays](arrangement.md).
+2. Choose **Keep**. Leave **Remember this display setup** checked to restore it automatically. Clear it for a one-time change.
 
-Candela matches monitors by their stored identities, since their temporary display
-IDs can change after a reconnect. It restores rotations before placing displays,
-then checks the actual dimensions. A rotation failure stops position restoration;
-a changed resolution, missing monitor, or ambiguous identity can prevent the saved
-setup from being restored. These cases are reported in Arrangement.
+Already arranged your desk? Finish any active preview, then turn on **Remember display rotations and positions** under **Saved Display Setups** to save the current layout.
 
-Existing saved layouts continue to restore positions. They gain rotation values
-the next time you save the setup. Displays saved without a rotation reading,
-and synthesized display sizes, keep position-only restoration.
-Rotation and position changes use separate macOS operations, so a failed restore
-can leave a partially restored setup; Candela reports the failure.
+## Update or stop restoring
+
+- **In Candela**, keeping a new arrangement or rotation updates the saved layout while remembering is on.
+- **In System Settings**, changes last until the next restore. They don’t update the saved layout.
+- **To stop restoring**, turn off **Remember display rotations and positions**. Your current layout and saved records stay intact.
+
+## If the layout looks wrong
+
+Check **Arrangement** for the reason. A missing monitor, a changed resolution or two monitors Candela can’t tell apart can prevent a restore.
+
+Candela rotates displays before moving them. If rotation fails, positioning stops and some changes may remain.
+
+Older layouts restore positions until you save them again. Displays without a rotation reading and sizes rendered by Candela restore positions only.

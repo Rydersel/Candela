@@ -1,13 +1,11 @@
 # What is in `docs/`
 
-`guide/` and `HARDWARE.md` are written for people using the app;
-`ADVANCED-SETTINGS.md` is a reference for anyone reading or changing the code.
-The rest of the user-facing documentation is the repository README and the
-site.
+Read the [Candela documentation](https://candela.fyi/docs/) online or
+[browse the Markdown](guide/index.md) for this version.
 
 | path | what it is |
 |---|---|
-| `guide/` | The user guides: resolutions, OLED care, the checkup, diagnostics, and the settings that have no user interface. `guide/index.md` is the entry point, and the repository README links to it. |
+| `guide/` | Source for the online documentation. Edit the Markdown here and follow the [site instructions](../site/README.md) to preview changes. |
 | `ADVANCED-SETTINGS.md` | Settings with no user interface, driven by `defaults write`, plus the reserved key names that deliberately do nothing yet. |
 | `HARDWARE.md` | The tested hardware table: monitors, connections and Macs, one row per hardware report, with what worked on each. |
 

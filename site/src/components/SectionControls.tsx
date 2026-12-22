@@ -1,12 +1,8 @@
-import { controls } from '../content/copy'
+import { controls, profiles } from '../content/copy'
 import { assets } from '../content/assets'
 import { MediaFrame } from './MediaFrame'
-import { ProofList } from './ProofList'
 import './DeepSections.css'
 
-// The first feature section: centered head over the panel walkthrough at
-// full content width (the recording carries its own zooms, so it gets the
-// stage, not a column), with three labeled receipts below it.
 export function SectionControls() {
   return (
     <section id="controls" className="deep controls">
@@ -19,7 +15,20 @@ export function SectionControls() {
         <div className="controls-stage">
           <MediaFrame asset={assets.panelFlow} className="controls-flow" />
         </div>
-        <ProofList items={controls.proofs} className="controls-proof-list" />
+        <div id="profiles" className="profiles">
+          <figure className="profile-preview" aria-label={profiles.example}>
+            <MediaFrame asset={assets.profileFlow} className="profile-flow" />
+          </figure>
+          <div>
+            <h3 className="deep-h2">{profiles.title}</h3>
+            <p>{profiles.body}</p>
+            <p>{profiles.detail}</p>
+            <div className="profile-links">
+              <a href="/docs/display-profiles/">{profiles.link}</a>
+              <a href={assets.profileFlow.src}>{profiles.watch}</a>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   )

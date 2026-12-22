@@ -212,9 +212,7 @@ extension AppModel {
         .init("mirroring", DiagnosticsCopy.mirroring(
           isMirrorSlave: mirrorTopology.topology().displays.first { $0.id == state.id }?.isMirrorSlave,
           isSynthesized: synthesis.isEngaged(displayID: state.id))),
-        .init("last resolution problem", displayModes.report(for: state.id).map {
-          scrub(DiagnosticsCopy.reapplyProblem($0.notice, app: AppInfo.productName))
-        } ?? "none recorded"),
+        displayModes.diagnosticsResolutionField(for: state.id, scrub: scrub),
       ]),
     ]
     if let facts = hardwareFacts[key] {
@@ -249,5 +247,15 @@ private enum DiagnosticsSystemInfo {
     var bytes = [UInt8](repeating: 0, count: count)
     guard sysctlbyname("hw.model", &bytes, &count, nil, 0) == 0 else { return nil }
     return String(bytes: bytes.prefix { $0 != 0 }, encoding: .utf8)
+  }
+}
+
+extension DisplayModeCoordinator {
+  func diagnosticsResolutionField(for displayID: CGDirectDisplayID,
+                                  scrub: (String) -> String) -> DiagnosticsReportSnapshot.Field {
+    let details = resolutionProblem(for: displayID)?.description ?? report(for: displayID).map {
+      scrub(DiagnosticsCopy.reapplyProblem($0.notice, app: AppInfo.productName))
+    }
+    return .init("last resolution problem", details ?? "none recorded")
   }
 }

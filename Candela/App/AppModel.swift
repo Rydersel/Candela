@@ -305,17 +305,24 @@ final class AppModel {
   /// idle timers must outlive whatever pane configured them.
   @ObservationIgnored private(set) lazy var oledCare = OledCareCoordinator()
 
-  /// The session's ONE keep-awake holder, and it has to be one: the type releases
+  let profiles: ProfileLibrary
+  let profileApply: ProfileApply
+  let automation: AutomationPolicy
+  let sessions: AwakeSessions
+  var automationError: String?
+
+  /// The menu's manual keep-awake holder. The type releases
   /// nothing on deinit (a nonisolated deinit cannot reach its state), so an owner
   /// that discarded a live instance would strand its assertion until the app quit.
   /// `AppModel` outlives every rebuild, including the settings reset's.
   ///
   /// Session-only: no pref, no storage key, and the reset path does not clear it,
-  /// because it is not a setting. `@ObservationIgnored` on the REFERENCE only, or
-  /// the macro turns the stored `lazy var` into a computed one. Observation still
-  /// reaches the panel: `isOn` is observable on `KeepAwake` itself, and that is
-  /// what the row reads.
-  @ObservationIgnored private(set) lazy var keepAwake = KeepAwake()
+  /// because it is not a setting. The panel observes the assertion itself.
+  let keepAwake: KeepAwake
+  let lidSleep: LidSleepController?
+  var keepAwakeEndTime: Date? { lidSleep?.deadline ?? keepAwake.expiresAt }
+  var isKeepAwakeOn: Bool { keepAwake.isOn || lidSleep?.isOn == true }
+  var hasAwakeHold: Bool { isKeepAwakeOn || !sessions.active.isEmpty }
   @ObservationIgnored private(set) lazy var endTimePicker = EndTimePicker()
 
   /// Displays Candela creates. In-process ownership is what makes a
@@ -611,14 +618,21 @@ final class AppModel {
   /// nil: no tap could be built, the one state diagnostics calls "not running".
   private(set) var lastArmedTapConfig: MediaKeyEventTap.WatchConfig?
 
+  enum TapPause {
+    case delayed, awaitingWake, suspended, failed, incompatible
+  }
+  private(set) var tapPause: TapPause?
+
   func noteTapArmed(_ config: MediaKeyEventTap.WatchConfig) {
+    tapPause = nil
     lastArmedTapConfig = config
   }
 
   /// No tap can run: grant gone, or the start failed. Retryable: the next edge
   /// that wants keys tries again. A tap stopped for lack of keys is not this; that
   /// records the empty config.
-  func noteTapDisarmed() {
+  func noteTapDisarmed(_ reason: TapPause? = nil) {
+    tapPause = isTapPermanentlyUnavailable ? .incompatible : reason
     lastArmedTapConfig = nil
   }
 
@@ -629,7 +643,7 @@ final class AppModel {
 
   func noteTapPermanentlyUnavailable() {
     isTapPermanentlyUnavailable = true
-    lastArmedTapConfig = nil
+    noteTapDisarmed(.incompatible)
   }
 
   /// The gamma-interference monitor, injected by `StatusItemController` after
@@ -786,6 +800,12 @@ final class AppModel {
     audioDevices: (any AudioDeviceProviding)? = nil,
     safeMode: Bool = false,
     recoverLegacyUpdateHandbacks: Bool = false,
+    lidSleep: LidSleepController? = nil,
+    keepAwake: KeepAwake? = nil,
+    automation: AutomationPolicy = AutomationPolicy(),
+    awakeSessions: AwakeSessions? = nil,
+    profiles: ProfileLibrary = ProfileLibrary(),
+    profileApply: ProfileApply = ProfileApply(),
     discoverDisplays: @escaping (Set<CGDirectDisplayID>) -> DisplayDiscoverySurvey = {
       DisplayDiscovery.survey(excluding: $0)
     }
@@ -796,6 +816,22 @@ final class AppModel {
     self.audioDevices = audioDevices ?? CoreAudioDeviceProvider()
     self.safeMode = safeMode
     self.recoverLegacyUpdateHandbacks = recoverLegacyUpdateHandbacks
+    self.profiles = profiles
+    self.profileApply = profileApply
+    self.automation = automation
+    let sessions = awakeSessions ?? AwakeSessions(lidSleep: lidSleep, policy: { automation })
+    self.sessions = sessions
+    automation.changed = { [weak sessions] in
+      Task { await sessions?.refresh() }
+    }
+    self.lidSleep = lidSleep
+    self.keepAwake = keepAwake ?? KeepAwake()
+    if let lidSleep {
+      self.keepAwake.onExpiry = { [weak lidSleep] hold in
+        // The helper expires independently, even when the menu is closed.
+        lidSleep?.displayTimerExpired(hold)
+      }
+    }
     self.discoverDisplays = discoverDisplays
     appPrefs = DisplayPrefs(persistenceKey: "app", safeMode: safeMode)
   }
@@ -1327,6 +1363,7 @@ final class AppModel {
   /// block on any of that. The cache keeps this from being per-open traffic: one
   /// probe per session per plug.
   private func probeVolumeCapabilities() {
+    guard let epoch = discoveryEpoch, displayManager.isEpochCurrent(epoch) else { return }
     for state in displays {
       let persistenceKey = state.display.persistenceKey
       // The eligibility rule lives in CandelaKit and is tested there, in
@@ -1340,15 +1377,17 @@ final class AppModel {
       capabilityProbesInFlight.insert(persistenceKey)
       let writer = state.writer
       let manager = displayManager
-      let epoch = displayManager.currentEpoch()
       Task { [weak self] in
-        let capabilities = await writer.readCapabilityString()
+        let capabilities = manager.isEpochCurrent(epoch) ? await writer.readCapabilityString() : nil
         guard let self else { return }
         self.capabilityProbesInFlight.remove(persistenceKey)
-        // A sleep or reconfiguration since the request means this answer may
-        // describe a wire that no longer exists. Discard rather than cache; the
-        // entry stays absent and the next pass re-probes.
-        guard manager.isEpochCurrent(epoch) else { return }
+        // The wake pass may have skipped this panel because its old request
+        // was still in flight. Retry only on a freshly discovered connection.
+        // If discovery is still pending it will start the probe itself.
+        guard manager.isEpochCurrent(epoch) else {
+          self.probeVolumeCapabilities()
+          return
+        }
         // Stored only on a SUCCESSFUL read. A nil answer leaves the entry absent,
         // and `volumeSupport`'s stored `.unknown` below carries "the probe ran and
         // failed": one state, one place.
@@ -1417,6 +1456,15 @@ final class AppModel {
   /// Externals only, on their DDC or native HDR leg. Polling starts after the
   /// queued restores finish, so an old dim cannot be mistaken for a user change.
   func recoverInterruptedDims() async {
+    await restoreInterruptedDims()
+    hasCompletedLaunchBrightnessRecovery = true
+    restartPoller()
+  }
+
+  /// On rediscovery a surviving marker can also belong to a lock dim that
+  /// ended while writes were suspended, or a panel unplugged while dimmed.
+  /// Reapply the current slider value through the freshly bound writer.
+  private func restoreInterruptedDims(afterDiscoveryIn epoch: UInt64? = nil) async {
     let recoveryDisplays = displays
     let evaluated = recoveryDisplays.count
     var reasserted = 0
@@ -1425,8 +1473,14 @@ final class AppModel {
       .map(\.display.persistenceKey))
     // Twins share a marker, but each has its own wire. Snapshot before any
     // clearing so discovery order cannot decide which one gets recovered.
-    let markedKeys = Set(recoveryDisplays.map(\.display.persistenceKey)).filter {
+    var markedKeys = Set(recoveryDisplays.map(\.display.persistenceKey)).filter {
       DisplayPrefs(persistenceKey: $0, safeMode: safeMode).temporaryDimEngaged
+    }
+    if epoch != nil {
+      // A live dim shares its marker with any indistinguishable twins.
+      // Rediscovery must not write through that dim on every menu close.
+      markedKeys.subtract(liveDimKeysAtStart)
+      guard !markedKeys.isEmpty else { return }
     }
     var keysToClear: Set<String> = []
     for state in recoveryDisplays {
@@ -1454,7 +1508,12 @@ final class AppModel {
     // through the drain so opening a surface cannot adopt the old native value.
     var failedKeys: Set<String> = []
     for (key, controller) in recovering {
-      if await controller.drainPendingWrites() {
+      let applied = if epoch != nil {
+        await controller.waitForAppliedWrites()
+      } else {
+        await controller.drainPendingWrites()
+      }
+      if applied {
         reasserted += 1
         restoreLog.info("""
           interrupted dim recovery applied on display \
@@ -1471,6 +1530,7 @@ final class AppModel {
     // A recovered twin cannot consume the signal a still-live dim needs if
     // this process crashes next. Retain departed controllers too: a dim can
     // begin while the drain is suspended, then disappear from discovery.
+    if let epoch, !displayManager.isEpochCurrent(epoch) { return }
     let liveDimKeys = liveDimKeysAtStart.union((recoveryDisplays + displays)
       .filter { $0.controller.temporaryDimFactor != nil }
       .map(\.display.persistenceKey))
@@ -1483,8 +1543,6 @@ final class AppModel {
       interrupted dim pass: \(evaluated, privacy: .public) evaluated, \
       \(reasserted, privacy: .public) reasserted
       """)
-    hasCompletedLaunchBrightnessRecovery = true
-    restartPoller()
   }
 
   /// One write-restore pass: every duplicate memo reset FIRST, then re-write
@@ -1519,6 +1577,20 @@ final class AppModel {
   /// installed a newer pass while I was suspended".
   @ObservationIgnored private var refreshTaskGeneration: UInt64 = 0
 
+  /// The connection on which the last completed discovery began. A refresh
+  /// started during suspension cannot establish a usable connection.
+  @ObservationIgnored private var discoveryEpoch: UInt64?
+
+  /// Even a same-display refresh can rebind a transport during a profile read.
+  var profileConnectionGeneration: UInt64? {
+    // A quiet bus can precede the main actor's topology callback. Only the
+    // initial empty model belongs to epoch zero without a completed survey.
+    guard refreshTask == nil,
+          let epoch = discoveryEpoch ?? (refreshTaskGeneration == 0 ? 0 : nil),
+          displayManager.isEpochCurrent(epoch) else { return nil }
+    return refreshTaskGeneration
+  }
+
   /// The CC-sync poll job. Cancelled and recreated after every refresh: its
   /// targets capture a fixed controller set, so a departed display's target
   /// must never outlive the pass that dropped it.
@@ -1548,10 +1620,8 @@ final class AppModel {
   /// `settling` says a topology change is what triggered this pass, so its DDC
   /// reads run over a wire that is still renegotiating. Only the topology
   /// consumer passes it: launch and menu close both run on a quiet bus and are
-  /// the passes a panel's read verdict is earned on. A caller that JOINS an
-  /// in-flight pass gets that pass's mode, not its own; the window is one
-  /// refresh wide and either direction of the mismatch is one pass of the
-  /// behaviour that shipped.
+  /// the passes a panel's read verdict is earned on. A topology change that
+  /// overtakes discovery needs its own pass after the older reads drain.
   @discardableResult
   func refresh(settling: Bool = false) async -> [CGDirectDisplayID] {
     // Cleared HERE as well as inside `performRefresh`, and the piggyback is why: a
@@ -1560,9 +1630,15 @@ final class AppModel {
     // ids reassign across a replug, so a memo keyed on one has to be cleared on
     // every edge that can invalidate it, not only on the edge that recomputes it.
     discoveredPersistenceKeys.clear()
-    if let refreshTask {
-      _ = await refreshTask.value
-      return []
+    let requestedEpoch = displayManager.currentEpoch()
+    while let inFlight = refreshTask {
+      let generation = refreshTaskGeneration
+      _ = await inFlight.value
+      // A later event has its own turn in the topology stream. A pass already
+      // covering this event also needs no second trip to the same hardware.
+      guard settling, displayManager.isEpochCurrent(requestedEpoch),
+            discoveryEpoch != requestedEpoch else { return [] }
+      if refreshTaskGeneration == generation { refreshTask = nil }
     }
     let task = Task { await performRefresh(settling: settling) }
     refreshTask = task
@@ -1634,6 +1710,9 @@ final class AppModel {
     let existing = Dictionary(uniqueKeysWithValues: displays.map { ($0.id, $0) })
     var appeared: [DisplayState] = []
     var kept: [DisplayState] = []
+    discoveryEpoch = nil
+    let epoch = displayManager.currentEpoch()
+    let ready = displayManager.isEpochCurrent(epoch)
     let entries = runDiscoveryPass()
     // Reconciled on PANEL identity, not on the display ID. A display ID is a slot:
     // macOS reassigns them across a replug, so an ID that is still present can be a
@@ -1696,7 +1775,8 @@ final class AppModel {
           ),
           hdr: hdrToggling,
           shade: shade,
-          gamma: gamma
+          gamma: gamma,
+          readNative: DisplayServices.getBrightness(for:)
         ),
         prefs: prefs,
         displayID: entry.display.id,
@@ -1807,6 +1887,13 @@ final class AppModel {
     // controller already seeded from the same read at init). That read is native,
     // not DDC, so it is ungated under safe mode.
     await builtIn?.controller.refreshFromHardware()
+    // The marker guarded the reads above. Recover only once discovery
+    // identifies the panel and its wire, before native polling resumes.
+    if hasCompletedLaunchBrightnessRecovery, !safeMode, !isResetting,
+       ready, displayManager.isEpochCurrent(epoch) {
+      await restoreInterruptedDims(afterDiscoveryIn: epoch)
+    }
+    if ready && displayManager.isEpochCurrent(epoch) { discoveryEpoch = epoch }
     restartPoller()
     // Drop verdicts for departed displays: a replug hands out a fresh
     // IOAVService, so an old answer is not evidence about the new wire.
@@ -1898,6 +1985,14 @@ final class AppModel {
     restartPoller()
   }
 
+  /// Screen sleep can last hours while the Mac continues running. The wake
+  /// refresh will rebuild the job with the displays that actually came back.
+  func pausePollingIfAsleep() {
+    guard displayManager.isAsleep else { return }
+    pollerTask?.cancel()
+    pollerTask = nil
+  }
+
   /// Adopts every native display's live brightness before a surface draws, through
   /// the same route the poller takes: published, persisted, and fanned out to the
   /// other displays when sync is on. Synchronous: the panel's open edge runs inside
@@ -1926,7 +2021,8 @@ final class AppModel {
   /// stay in sync on the native path.
   private func restartPoller() {
     pollerTask?.cancel()
-    guard hasCompletedLaunchBrightnessRecovery, !displays.isEmpty || builtIn != nil else {
+    guard hasCompletedLaunchBrightnessRecovery, !displays.isEmpty || builtIn != nil,
+          let epoch = discoveryEpoch, displayManager.isEpochCurrent(epoch) else {
       pollerTask = nil
       return
     }
@@ -1935,6 +2031,7 @@ final class AppModel {
     let externalIDs = Set(displays.map(\.id))
     let targets = states.map { state -> BrightnessPoller.Target in
       let controller = state.controller
+      let id = state.id
       return BrightnessPoller.Target(
         displayID: state.id,
         expected: { controller.expectedNative() },
@@ -1948,8 +2045,9 @@ final class AppModel {
         // user typed inside the settle window is ratified over, not restored.
         adopt: { [weak self] value, generation in
           Task { @MainActor in
+            guard let self, self.displayManager.isEpochCurrent(epoch),
+                  self.controller(for: id) === controller else { return }
             let delta = controller.adoptExternal(value, generation: generation)
-            guard let self else { return }
             // Display set read at fan-out time, not at target-build time: a
             // refresh between ticks must not replicate onto a departed controller,
             // which is why `allControlledStates` is computed.
@@ -1974,17 +2072,15 @@ final class AppModel {
           }
         },
         isConverging: { controller.isConvergingFromExternal() },
-        isExternal: externalIDs.contains(state.id)
+        isExternal: externalIDs.contains(state.id),
+        canRead: { controller.canPollNative(generation: $0) }
       )
     }
     let poller = BrightnessPoller(
       targets: targets,
       read: { id in DisplayServices.getBrightness(for: id).map(Double.init) },
-      // Current-epoch-against-itself is false exactly while the manager is
-      // suspended (mid-reconfigure burst or asleep): the poller's skip rule.
-      isEpochCurrent: { [displayManager] in
-        displayManager.isEpochCurrent(displayManager.currentEpoch())
-      },
+      // A quiet wire may already belong to a replacement display.
+      isEpochCurrent: { [displayManager] in displayManager.isEpochCurrent(epoch) },
       // Read live every tick, never captured. Same predicate the fan-out is gated
       // on, reset latch included: a consumer refusing to consume is not a consumer.
       isSyncEnabled: { [appPrefs, resettingOffMain] in

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
@@ -19,7 +19,7 @@ describe('App navigation', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps the primary landmarks reachable while holding downloads for 1.0', () => {
+  it('keeps the primary landmarks and download placements reachable', () => {
     vi.stubGlobal('IntersectionObserver', ObserverStub)
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
@@ -43,23 +43,42 @@ describe('App navigation', () => {
     expect(container.querySelector('a[href="/download"]')).toBeNull()
     expect(getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe('#content')
     expect(getByRole('main').id).toBe('content')
+    const star = within(getByRole('main')).getByRole('link', { name: 'Star on GitHub' })
+    expect(star.getAttribute('href')).toBe('/github?placement=hero')
   })
 
-  it('leads the feature narrative with protection and checkup', () => {
+  it('links to the profile walkthrough and lets visitors compare job outcomes', () => {
     vi.stubGlobal('IntersectionObserver', ObserverStub)
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
       addEventListener() {},
       removeEventListener() {},
     }))
-
     const { getByRole } = render(<App />)
-    const protection = getByRole('heading', { name: 'Protection that adapts while you work.' })
-    const checkup = getByRole('heading', { name: 'Checks your display for defects and wear.' })
-    const controls = getByRole('heading', { name: 'Every control, for every display.' })
+    const profiles = getByRole('figure', { name: 'Example display profiles' })
+    const job = getByRole('region', { name: 'Let your displays sleep while your Mac works.' })
+    for (const [label, target] of [['Profiles', profiles], ['CLI & AI agents', job]] as const) {
+      const link = getByRole('link', { name: label }) as HTMLAnchorElement
+      expect(document.getElementById(link.hash.slice(1))?.contains(target)).toBe(true)
+    }
 
-    expect(protection.compareDocumentPosition(checkup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(checkup.compareDocumentPosition(controls) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(profiles).getByRole('img', { name: /Evening profile.*Undo/ })).toBeTruthy()
+    expect(profiles.querySelector('video')?.getAttribute('preload')).toBe('none')
+    const fullSize = getByRole('link', { name: 'Watch full size' })
+    expect(fullSize.getAttribute('href')).toBe(profiles.querySelector('source[type="video/mp4"]')?.getAttribute('src'))
+    expect(job.textContent).toContain('candela awake --max 8h -- make build')
+    const running = within(job).getByRole('img', { name: /Website build in Active sessions/ })
+    const initialSrc = running.getAttribute('src')
+    expect(running.closest('a')?.getAttribute('href')).toBe(initialSrc)
+    fireEvent.click(within(job).getByRole('button', { name: 'Finished' }))
+    const finished = within(job).getByRole('img', { name: /Website build in Recent sessions/ })
+    expect(finished.getAttribute('src')).not.toBe(initialSrc)
+    expect(finished.closest('a')?.getAttribute('href')).toBe(finished.getAttribute('src'))
+    expect(job.textContent).toContain('released its hold')
+    fireEvent.click(within(job).getByRole('button', { name: 'Running' }))
+    expect(running.getAttribute('src')).toBe(initialSrc)
+    expect(within(job).getByRole('link', { name: 'Set up an overnight job' }).getAttribute('href'))
+      .toBe('/guides/keep-mac-awake-for-a-job/')
   })
 
   it('keeps the feature overview aligned with the page narrative', () => {
@@ -76,12 +95,15 @@ describe('App navigation', () => {
 
     expect(destinations).toEqual([
       '#protection',
-      '#checkup',
       '#controls',
+      '#automation',
       '#sizes',
+      '#checkup',
       '#setup',
       '#more',
     ])
+    const sections = Array.from(document.querySelectorAll(destinations.join(',')), (section) => `#${section.id}`)
+    expect(sections).toEqual(destinations)
   })
 
   it('keeps the header brand text-only while the hero carries the mark', () => {
@@ -113,7 +135,7 @@ describe('App navigation', () => {
       name: 'Measured on the Dell U2725QE, shown in landscape orientation.',
     })
     const sizesProof = getByRole('heading', { name: 'Sharper HiDPI' })
-    const checkupReport = getByRole('img', { name: /finished checkup report/i })
+    const checkupReport = getByRole('img', { name: /saved checkup report/i })
     const checkupProof = getByRole('heading', { name: 'Monitor reports' })
     const exposureMap = getByRole('img', { name: /animated concept grid/i })
     const exposureProof = getByRole('heading', { name: 'Maps cumulative exposure' })
@@ -187,12 +209,15 @@ describe('App navigation', () => {
 
     expect(toolbox).not.toBeNull()
     expect(within(toolbox as HTMLElement).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual([
-      'Virtual displays',
-      'Dim past the hardware minimum',
-      'Keep every display in sync',
-      'Mirroring, arrangement, rotation and refresh rate',
-      'Keep Display Awake',
+      'On-screen indicators',
       'Keyboard shortcuts',
+      'Brightness and sliders',
+      'Favorite resolutions',
+      'Saved display layouts',
+      'Virtual displays',
+      'Keep Display Awake',
+      'Pause OLED dimming',
+      'Display diagnostics',
     ])
     expect(within(toolbox as HTMLElement).queryByRole('heading', { name: 'A menu bar app, properly' })).toBeNull()
   })

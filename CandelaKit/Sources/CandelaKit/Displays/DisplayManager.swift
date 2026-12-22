@@ -165,9 +165,9 @@ public actor DisplayManager {
   /// intentionally immortal (`passRetained`, never balanced).
   /// `onReconfigure` runs after the synchronous epoch bump. It must only
   /// signal deferred work, without display inspection or writes in the callback.
-  public nonisolated func activate(
+  @discardableResult public nonisolated func activate(
     onReconfigure: @escaping @Sendable (CGDisplayChangeSummaryFlags) -> Void = { _ in }
-  ) {
+  ) -> Bool {
     let callbackIntake = IntakeBox(
       state: state, rawEvents: intake.rawEvents, onReconfigure: onReconfigure)
     let userInfo = Unmanaged.passRetained(callbackIntake).toOpaque()
@@ -179,6 +179,7 @@ public actor DisplayManager {
     if result != .success {
       topologyLog.error("CGDisplayRegisterReconfigurationCallback failed: \(result.rawValue); topology intake is dead")
     }
+    return result == .success
   }
 
   /// Test seam: drives exactly the C callback's code path. Kit tests cannot

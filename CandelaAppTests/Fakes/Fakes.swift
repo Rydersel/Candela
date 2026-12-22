@@ -185,12 +185,13 @@ enum TestFixtures {
   /// depends on the machine running the suite. Nothing built on this may assert
   /// on the built-in's presence.
   @MainActor static func appModel(
-    discovery: ScriptedDiscovery, safeMode: Bool = false
+    discovery: ScriptedDiscovery, safeMode: Bool = false,
+    lidSleep: LidSleepController? = nil, keepAwake: KeepAwake? = nil
   ) -> AppModel {
     AppModel(
       shade: FakeShade(), gamma: FakeGamma(),
       hdrToggling: FakeHDR(), audioDevices: FakeAudio(),
-      safeMode: safeMode,
+      safeMode: safeMode, lidSleep: lidSleep, keepAwake: keepAwake,
       discoverDisplays: { discovery.discover($0) })
   }
 }

@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { JSDOM } from 'jsdom'
 import TurndownService from 'turndown'
+import { loadDocs } from './docs.mjs'
 import { guideAgentMarkdown, guidesIndexMarkdown, llmsText, loadCaptures, loadGuides, siteUrl, yamlScalar } from './guides.mjs'
 
 const canonicalUrl = `${siteUrl}/`
@@ -17,7 +18,7 @@ export function htmlToAgentMarkdown(html) {
     description.textContent = visual.getAttribute('aria-label')
     visual.replaceWith(description)
   }
-  for (const element of main.querySelectorAll('nav, [aria-hidden="true"], img[alt=""], button[disabled]')) {
+  for (const element of main.querySelectorAll('nav, [data-web-only], [aria-hidden="true"], img[alt=""], button[disabled]')) {
     element.remove()
   }
   for (const button of main.querySelectorAll('button')) {
@@ -60,7 +61,7 @@ export function injectAppMarkup(shell, markup) {
   if (!rootPattern.test(shell)) throw new Error('Production shell is missing an empty #root')
   // Both the attribute start and the comma-separated candidates of a srcset.
   const portableMarkup = markup.replaceAll('="/assets/', '="./assets/').replaceAll(', /assets/', ', ./assets/')
-  return shell.replace(rootPattern, `<div id="root">${portableMarkup}</div>`)
+  return shell.replace(rootPattern, () => `<div id="root">${portableMarkup}</div>`)
 }
 
 // The one stylesheet is small enough to ship inside the document. Fetched
@@ -124,7 +125,7 @@ export function termsMetadata(html) {
 }
 
 const guidesIndexTitle = 'Guides | Candela'
-const guidesIndexDescription = 'Guides to looking after a display on a Mac: what wears a panel, how to check one for defects, and how to get the controls macOS leaves out.'
+const guidesIndexDescription = 'Guides to looking after Mac displays, checking for defects, adjusting brightness and letting screens sleep during overnight jobs.'
 
 export function guidesIndexMetadata(html) {
   return pageMetadata(html, { title: guidesIndexTitle, description: guidesIndexDescription, path: '/guides/' })
@@ -283,11 +284,12 @@ export function validateSeoOutput({ html, robots, sitemap, pages = [] }) {
 export async function prerender({ siteRoot = new URL('../', import.meta.url) } = {}) {
   const dist = new URL('dist/', siteRoot)
   const server = new URL('dist-ssr/entry-server.js', siteRoot)
-  const [{ render, guidesCopy, researchCopy }, rawShell, robots, guides] = await Promise.all([
+  const [{ render, renderDoc, docsCss, guidesCopy, researchCopy }, rawShell, robots, guides, docs] = await Promise.all([
     import(pathToFileURL(server.pathname).href),
     readFile(new URL('index.html', dist), 'utf8'),
     readFile(new URL('robots.txt', dist), 'utf8'),
     loadCaptures(siteRoot).then((captures) => loadGuides(new URL('src/content/guides/', siteRoot), { captures })),
+    loadDocs(siteRoot),
   ])
   const shell = inlineStylesheet(rawShell, (href) => readFileSync(new URL(href, dist), 'utf8'))
   const html = injectAppMarkup(shell, render('/', guides))
@@ -296,7 +298,23 @@ export async function prerender({ siteRoot = new URL('../', import.meta.url) } =
   const tutorials = guides.filter((guide) => guide.section !== 'research')
   const research = guides.filter((guide) => guide.section === 'research')
   const indexHtml = rebaseNestedAssets(guidesIndexMetadata(injectAppMarkup(shell, render('/guides/', guides))), 1)
+  const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'))
+  const appEntry = manifest['index.html'].file
+  if (!shell.includes(`src="./${appEntry}"`)) throw new Error('Missing site entry script')
+  const docShell = shell
+    .replace(`src="./${appEntry}"`, `src="./${manifest['src/docs.ts'].file}"`)
+    .replace('</head>', () => `<style>${docsCss}</style></head>`)
   const pages = [
+    ...docs.map(page => ({
+      path: page.path,
+      kind: 'page',
+      html: rebaseNestedAssets(pageMetadata(injectAppMarkup(docShell, renderDoc({ docs, page })), {
+        title: page.slug === 'index' ? 'Documentation | Candela' : `${page.title} | Candela Docs`,
+        description: page.description,
+        path: page.path,
+      }), page.slug === 'index' ? 1 : 2),
+      markdown: page.markdown,
+    })),
     {
       path: '/privacy/',
       kind: 'page',
@@ -348,7 +366,9 @@ export async function prerender({ siteRoot = new URL('../', import.meta.url) } =
     writeFile(new URL('index.html', dist), html),
     writeFile(new URL('index.md', dist), markdown),
     writeFile(new URL('sitemap.xml', dist), sitemap),
-    writeFile(new URL('llms.txt', dist), llmsText(guides, { lead: guidesCopy.lead })),
+    writeFile(new URL('docs/search.json', dist), JSON.stringify(docs.flatMap(doc => doc.search))),
+    writeFile(new URL('llms.txt', dist), llmsText(guides, { lead: guidesCopy.lead }) +
+      '\n## Documentation\n\n' + docs.map(doc => `- [${doc.title}](${siteUrl}${doc.path})`).join('\n') + '\n'),
     ...pages.flatMap((page) => [
       writeFile(new URL(`.${page.path}index.html`, dist), page.html),
       ...(page.markdown ? [writeFile(new URL(`.${page.path}index.md`, dist), page.markdown)] : []),

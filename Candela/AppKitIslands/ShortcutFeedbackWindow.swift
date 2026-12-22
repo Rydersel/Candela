@@ -1,16 +1,17 @@
 import AppKit
 
-/// Brief, nonactivating feedback for a shortcut that has no visible control.
+/// Brief, nonactivating feedback for an action and its result.
 @MainActor
 final class ShortcutFeedbackWindow {
+  enum Placement { case bottomCenter, bottomTrailing }
+
   private var panel: NSPanel?
   private var dismissal: Timer?
 
-  func show(_ message: String, on screen: NSScreen?) {
+  func show(_ message: String, on screen: NSScreen?, placement: Placement = .bottomCenter) {
     dismissal?.invalidate()
     panel?.orderOut(nil)
-    // Resolve a fresh screen after the HDR await; a disconnected NSScreen can
-    // retain a frame outside every remaining display.
+    // A disconnected NSScreen can retain a frame outside every remaining display.
     let screens = NSScreen.screens
     let pointer = NSEvent.mouseLocation
     guard let screen = screens.first(where: { $0.displayID == screen?.displayID })
@@ -19,8 +20,10 @@ final class ShortcutFeedbackWindow {
     let width = min(360, screen.visibleFrame.width - 40)
     let (material, label) = Self.content(for: message, width: width)
     let height = material.frame.height
-    let rect = NSRect(x: screen.visibleFrame.midX - width / 2,
-                      y: screen.visibleFrame.minY + 80, width: width, height: height)
+    let visible = screen.visibleFrame
+    let x = placement == .bottomCenter ? visible.midX - width / 2 : visible.maxX - width - 20
+    let y = visible.minY + (placement == .bottomCenter ? 80 : 20)
+    let rect = NSRect(x: x, y: y, width: width, height: height)
     let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
     panel.isOpaque = false
@@ -39,6 +42,7 @@ final class ShortcutFeedbackWindow {
     }
     dismissal = timer
     RunLoop.main.add(timer, forMode: .common)
+    RunLoop.main.add(timer, forMode: .eventTracking)
   }
 
   /// Kept separate so wrapping can be measured without displaying a window.

@@ -78,7 +78,7 @@ struct GeneralPane: View {
       // hold. The stored levels are called out because on a write-only panel they
       // are the only record of where the display is, and the login item because
       // the wipe removes a registration outside the prefs domain.
-      Text("Your displays are put into a known state first: HDR off, any display muted by \(AppInfo.productName) unmuted, and OLED care stopped with the counted hours of use cleared. HDR that was turned on in System Settings goes back on at the end. A display that cannot be reached at the time keeps its mute and its HDR as they are, rather than being sent commands that cannot be confirmed.\n\nThen every setting is removed: per-display tuning and names, custom keyboard shortcuts, saved brightness, volume and contrast levels, remembered resolutions and rotation, saved arrangements, OLED care enrollment, and the Open at Login registration. Setup will run again afterwards.")
+      Text("This deletes saved profiles, arrangements, virtual displays, shortcuts, display names and tuning, including brightness, volume, contrast, resolutions and rotation. It clears OLED Care enrollment and hours of use, removes Open at Login and resets Automation permissions.\n\nAutomated Keep Awake sessions end. Jobs keep running, but your Mac may sleep before they finish.\n\n\(AppInfo.productName) stops OLED Care, unmutes displays it muted and turns HDR off. HDR enabled in System Settings turns back on afterward. Unreachable displays keep their mute and HDR settings. Setup runs again after the reset.")
     }
   }
 

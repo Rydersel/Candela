@@ -84,12 +84,17 @@ public struct AdaptiveRegionProtection: Sendable {
     captureSize = (cols, rows)
   }
 
+  /// An expired sample cannot nominate a region or contribute to the next one.
+  public func hasFreshSample(at now: Date) -> Bool {
+    guard let lastSample else { return false }
+    return (0...Self.maximumGap).contains(now.timeIntervalSince(lastSample))
+  }
+
   public mutating func nominate(observation: WindowObservation, exposure: ExposureMap,
                        activity: Activity, windows: [WindowSnapshot], at now: Date) -> OverlayMask? {
     guard Self.valid(observation), observation.fullScreenOwner == nil,
       evidence.count == PanelGrid.cellCount, brightness.count == PanelGrid.cellCount,
-      let lastSample, now.timeIntervalSinceReferenceDate.isFinite,
-      now >= lastSample, now.timeIntervalSince(lastSample) <= Self.maximumGap,
+      hasFreshSample(at: now),
       activity.isFocusedDisplay != nil, let frontmostPID = activity.frontmostPID
     else {
       windowRestoration = AdaptiveWindowRestoration()

@@ -8,6 +8,7 @@ import Testing
 struct PermissionGuideTests {
   private final class Calls {
     var opened: [URL] = []
+    var openedLoginItems = 0
     var prompted: [PermissionPane] = []
   }
 
@@ -26,6 +27,7 @@ struct PermissionGuideTests {
   ) -> PermissionGuide {
     let guide = PermissionGuide()
     guide.openURL = { calls.opened.append($0) }
+    guide.openLoginItems = { calls.openedLoginItems += 1 }
     guide.windowList = { [Self.settingsWindow] }
     guide.settingsPID = { pid }
     guide.frontmostBundleID = { frontmost }
@@ -43,6 +45,55 @@ struct PermissionGuideTests {
     #expect(guide.showing == .accessibility)
     #expect(calls.prompted.isEmpty)
     #expect(guide.isRowShown)
+  }
+
+  @Test func lidClosedSetupUsesTheLoginItemsGuideWithoutADragRow() throws {
+    let calls = Calls()
+    let guide = makeGuide(calls: calls)
+    defer { guide.close() }
+    guide.show(.backgroundActivity)
+    #expect(calls.openedLoginItems == 1)
+    #expect(calls.opened.isEmpty)
+    #expect(calls.prompted.isEmpty)
+    #expect(!guide.isRowShown)
+    #expect(guide.isTracking)
+    let instruction = try #require(guide.lineField).stringValue
+    #expect(instruction.contains("turn on Candela"))
+    #expect(instruction.contains("Keep Awake turns on after approval"))
+  }
+
+  @Test func setupExplainsSleepAndDistinguishesAutomationFromStartingATimer() throws {
+    let manual = LidSleepSetup.makeAlert(startsHold: true, updating: false)
+    #expect(manual.informativeText.contains("restore it when the timer ends"))
+    #expect(manual.informativeText.contains("After approval, Keep Awake turns on"))
+    #expect(manual.buttons.map(\.title) == ["Set Up Helper", "Not Now"])
+    let setup = LidSleepSetup.makeAlert(startsHold: false, updating: true)
+    #expect(setup.informativeText.contains("won’t start a timer"))
+    #expect(setup.buttons.first?.title == "Update Helper")
+    let guide = makeGuide(calls: Calls())
+    defer { guide.close() }
+    guide.show(.backgroundActivity, startsHold: false)
+    let line = try #require(guide.lineField).stringValue
+    #expect(line.contains("Return to Candela"))
+    #expect(!line.contains("turns on after approval"))
+  }
+
+  @Test func theLidClosedGuideDismissesAfterTheHelperIsApproved() {
+    let calls = Calls()
+    let guide = makeGuide(calls: calls, frontmost: "com.apple.finder")
+    defer { guide.close() }
+    var helperIsApproved = false
+    var result: Bool?
+    guide.isGranted = { $0 == .backgroundActivity && helperIsApproved }
+    guide.show(.backgroundActivity, onFinish: { result = $0 })
+    guide.tick()
+    #expect(guide.showing == .backgroundActivity)
+    #expect(result == nil)
+    helperIsApproved = true
+    guide.tick()
+    #expect(guide.showing == nil)
+    #expect(!guide.isTracking)
+    #expect(result == true)
   }
 
   @Test func requestDoesNothingWhenTheGrantIsAlreadyPresent() {

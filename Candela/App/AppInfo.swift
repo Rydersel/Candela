@@ -6,6 +6,7 @@ enum AppInfo {
   static let productName = "Candela"
 
   static let repositoryURL = URL(string: "https://github.com/Rydersel/Candela")!
+  static let documentationURL = URL(string: "https://candela.fyi/docs/")!
 
   /// The build number is the same string (project.yml sets one from the
   /// other), so there is no second number to show anywhere.

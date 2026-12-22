@@ -57,7 +57,13 @@ targets:
       - path: Candela
         excludes:
           - "Info.plist"
+          - "Resources/candela"
+      - path: Candela/Resources/candela
+        type: folder
+        buildPhase: resources
       - CandelaAppTests
+      - path: CandelaCLI/Client.swift
+      - path: CandelaLidSleepHelper/LidSleepSession.swift
       # Shared in-memory UserDefaults; disk-backed suites leave a prefs stub
       # per test in ~/Library/Preferences.
       - path: CandelaKit/Tests/CandelaKitTests/ScratchDefaults.swift
@@ -67,11 +73,72 @@ targets:
       # App sources compile into the bundle, so anything the app imports the
       # bundle must also link. No updater runs in tests: nothing calls start.
       - package: Sparkle
+  CandelaLidSleepHelper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: CandelaLidSleepHelper
+        excludes: ["*.plist"]
+      - path: Candela/App/LidSleepIPC.swift
+      - path: CandelaKit/Sources/CandelaKit/Power/TimedControlDeadline.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rydersel.Candela.LidSleep
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) LID_SLEEP_HELPER"
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        DEVELOPMENT_TEAM: WGFW4X4695
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      configs:
+        Release:
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
+  CandelaCLI:
+    productName: candela
+    type: tool
+    platform: macOS
+    sources:
+      - CandelaCLI
+      - path: Candela/App/AutomationEndpoint.swift
+    settings:
+      base:
+        PRODUCT_NAME: candela
+        PRODUCT_BUNDLE_IDENTIFIER: com.rydersel.Candela.CLI
+        CODE_SIGN_IDENTITY: "Developer ID Application"
+        DEVELOPMENT_TEAM: WGFW4X4695
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      configs:
+        Release:
+          OTHER_CODE_SIGN_FLAGS: "--timestamp"
   Candela:
     type: application
     platform: macOS
-    sources: [Candela]
+    sources:
+      - path: Candela
+        excludes:
+          - "Resources/candela"
+      - path: Candela/Resources/candela
+        type: folder
+        buildPhase: resources
+      - path: CandelaLidSleepHelper/com.rydersel.Candela.LidSleep.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchDaemons
     dependencies:
+      - target: CandelaCLI
+        link: false
+        embed: true
+        codeSign: false
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
+      - target: CandelaLidSleepHelper
+        link: false
+        embed: true
+        codeSign: false
+        copy:
+          destination: executables
       - package: CandelaKit
       - package: KeyboardShortcuts
       - package: Sparkle

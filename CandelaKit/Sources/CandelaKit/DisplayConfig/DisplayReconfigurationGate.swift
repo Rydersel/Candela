@@ -15,6 +15,7 @@ public enum ReconfigurationClaimant: String, Sendable, CaseIterable {
   case arrangement
   case hdr
   case checkup
+  case profiles
   case settingsReset
 }
 

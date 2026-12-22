@@ -56,6 +56,8 @@ public final class KeepAwake {
 
   public private(set) var isOn = false
   public private(set) var expiresAt: Date?
+  /// Called only for natural expiry, including a deadline reached during sleep.
+  @ObservationIgnored public var onExpiry: ((KeepAwake) -> Void)?
 
   /// Replace the current duration without taking a second system assertion.
   public func start(for seconds: TimeInterval) {
@@ -107,7 +109,12 @@ public final class KeepAwake {
   /// interval, or it would end late by the length of the sleep.
   public func expireIfNeeded(at date: Date = Date()) {
     guard let expiresAt else { return }
-    if date >= expiresAt { setOn(false) } else { scheduleExpiryCheck() }
+    if date >= expiresAt {
+      setOn(false)
+      onExpiry?(self)
+    } else {
+      scheduleExpiryCheck()
+    }
   }
 
   @ObservationIgnored private let now: () -> Date

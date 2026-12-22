@@ -4,8 +4,6 @@ import { MediaFrame } from './MediaFrame'
 import { ProofList } from './ProofList'
 import './DeepSections.css'
 
-// The finished report is the section's visual: the thing you keep, shown
-// whole.
 export function SectionCheckup() {
   return (
     <section id="checkup" className="deep checkup">

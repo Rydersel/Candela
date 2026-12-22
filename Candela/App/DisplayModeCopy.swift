@@ -123,6 +123,13 @@ enum DisplayModeCopy {
     "Revert to the previous \(dialect.noun), then choose the \(dialect.noun) again to preview it."
   }
 
+  static func recoveryInstruction(for commit: DisplayConfigError.UnhonouredCommit) -> String {
+    guard commit.scanoutTiming == nil, let actual = commit.achieved,
+          commit.requested.provenance == .coreGraphics,
+          !actual.matchesGeometry(of: commit.requested) else { return recoveryInstruction() }
+    return "Revert first. Then try this resolution and refresh rate in System Settings → Displays, or choose another rate in Candela."
+  }
+
   /// A recovery preview never asks a listener to approve an unverified mode.
   static func previewAnnouncement(
     mode: DisplayMode, seconds: Int,
@@ -136,7 +143,7 @@ enum DisplayModeCopy {
     guard let unhonouredCommit else {
       return "Keep \(spoken)? \(countdown(seconds))"
     }
-    return "\(previewTitle(canKeep: false)). \(recoveryInstruction()) \(countdown(seconds)) \(spokenAchievedGeometry(unhonouredCommit))"
+    return "\(previewTitle(canKeep: false)). You chose \(spoken). \(recoveryInstruction(for: unhonouredCommit)) \(countdown(seconds)) \(spokenAchievedGeometry(unhonouredCommit))"
   }
 
   /// The achieved-geometry sentence in spoken form. Not `achievedGeometry`: that
@@ -273,6 +280,7 @@ enum DisplayModeCopy {
     case .arrangement: "an arrangement change"
     case .hdr: "an HDR switch"
     case .checkup: "a display checkup"
+    case .profiles: "a display profile change"
     case .settingsReset: "a settings reset"
     }
   }
