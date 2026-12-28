@@ -367,7 +367,8 @@ final class DisplayModeCoordinator {
 
   private func recordRecheck() async {
     guard let request = currentRequest, problems[request.key]?.previewID == request.id,
-          let check = await session.latestRecoveryCheck else { return }
+          let check = await session.latestRecoveryCheck,
+          problems[request.key]?.recheck?.number != check.number else { return }
     problems[request.key]?.recheck = check
   }
 
@@ -2431,8 +2432,10 @@ final class DisplayModeCoordinator {
   /// tick; anything else is the expiry having resolved the preview on the
   /// session's own executor.
   private func adoptModeTick(_ outcome: PreviewOutcome?) async {
+    // A clock-driven read can update the evidence even when the countdown
+    // keeps running and no further screen notification arrives.
+    if preview?.unhonouredCommit != nil { await recordRecheck() }
     if let outcome, let preview {
-      if preview.unhonouredCommit != nil { await recordRecheck() }
       await updateRequest(outcome, answered: preview, automatic: true, expired: true)
     }
     // Sampled BEFORE the reconciliation, which resolves the preview away: after

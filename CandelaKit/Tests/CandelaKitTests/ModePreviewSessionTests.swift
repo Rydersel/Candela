@@ -925,6 +925,78 @@ extension ModePreviewSessionTests {
       refreshHz: 60, isNative: false, provenance: provenance)
   }
 
+  @Test(arguments: [false, true], [1, 3])
+  func readbackSettlesAfterTheLastNotification(reverse: Bool, settledAt: Int) async throws {
+    let small = distinctMode(131, width: 1920, height: 1080)
+    let large = DisplayMode(ioModeID: 181, logicalWidth: 3008, logicalHeight: 1692,
+      pixelWidth: 6016, pixelHeight: 3384, refreshHz: 240, isNative: false)
+    let (original, target) = reverse ? (large, small) : (small, large)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: target, on: 7).get()
+    let recovery = try #require(await session.previewedMode)
+    for _ in 0..<5 { #expect(await session.recheckRecovery(on: 7) == false) }
+
+    for _ in 1..<settledAt { #expect(await session.tick() == nil) }
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    fake.current = target
+    #expect(await session.tick() == nil)
+    let preview = try #require(await session.previewedMode)
+    #expect(preview.unhonouredCommit == nil)
+    #expect(await session.secondsRemaining == 30)
+    #expect(await session.latestRecoveryCheck?.verified == true)
+    #expect(await session.confirm(recovery) == .stale)
+    #expect(fake.applied == [.init(modeID: target.ioModeID, scope: .preview)])
+    #expect(await session.revert(preview) == .reverted)
+    #expect(fake.current == original)
+  }
+
+  @Test(arguments: [true, false])
+  func aRecoveredPreviewMustStillBeVisibleAtKeep(readable: Bool) async throws {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 4)
+    try await session.begin(mode: target, on: 7).get()
+    fake.current = target
+    #expect(await session.tick() == nil)
+    let recovered = try #require(await session.previewedMode)
+    #expect(recovered.unhonouredCommit == nil)
+
+    fake.current = readable ? original : nil
+    guard case let .failed(error) = await session.confirm(recovered) else {
+      Issue.record("Keep reapplied a mode that was only briefly visible on recheck")
+      return
+    }
+    #expect(error.unhonouredCommit?.achieved == fake.current)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    #expect(await session.isCountingDown)
+    fake.current = target
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(fake.applied == [.init(modeID: 2, scope: .preview)])
+    #expect(await session.revert(recovered) == .reverted)
+    #expect(fake.current == original)
+  }
+
+  @Test func stuckPreviewHasBoundedRechecksAndKeepsItsOriginalDeadline() async throws {
+    let fake = FakeConfigurator.online(7)
+    fake.current = distinctMode(1, width: 1920, height: 1080)
+    fake.divergeNextApplyTo = fake.current
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: distinctMode(2, width: 3008, height: 1692), on: 7).get()
+    for _ in 1..<30 { #expect(await session.tick() == nil) }
+    #expect(await session.latestRecoveryCheck?.number == 2)
+    #expect(await session.secondsRemaining == 1)
+    #expect(fake.applied == [.init(modeID: 2, scope: .preview)])
+    #expect(await session.tick() == .reverted)
+    #expect(await session.latestRecoveryCheck?.number == 3)
+    #expect(fake.applied.last == .init(modeID: 1, scope: .session))
+  }
+
   @Test func lateLandingAtExpiryRearmsOnlyOnceAndStillRevertsWhenUnanswered() async throws {
     let original = distinctMode(1, width: 1920, height: 1080)
     let target = distinctMode(2, width: 3008, height: 1692)
@@ -936,6 +1008,7 @@ extension ModePreviewSessionTests {
     let recovery = try #require(await session.previewedMode)
     #expect(await session.tick() == nil)
     #expect(await session.secondsRemaining == 1)
+    #expect(await session.latestRecoveryCheck?.verified == false)
     fake.current = target
     #expect(await session.tick() == nil)
     #expect(await session.secondsRemaining == 2)
@@ -945,7 +1018,7 @@ extension ModePreviewSessionTests {
     #expect(await session.tick() == .reverted)
     #expect(fake.current == original)
     #expect(await session.latestRecoveryCheck?.verified == true)
-    #expect(await session.latestRecoveryCheck?.number == 1)
+    #expect(await session.latestRecoveryCheck?.number == 2)
     _ = await session.begin(mode: target, on: 7)
     #expect(await session.latestRecoveryCheck == nil)
   }

@@ -621,8 +621,8 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     return selection
   }
 
-  /// The window in which a committed mode change is still allowed to be landing.
-  /// Half a second, because a change not landed by then is not landing.
+  /// Limit synchronous waiting to half a second. An interactive preview
+  /// can still verify a delayed change on its existing countdown.
   static let modeSettleWindow: TimeInterval = 0.5
   static let modeSettlePoll: TimeInterval = 0.05
   /// The further wait before a steady mismatch may withhold a mode. Paid only

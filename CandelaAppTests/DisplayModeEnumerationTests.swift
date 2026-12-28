@@ -38,7 +38,7 @@ struct DisplayModeEnumerationTests {
     let gate: DisplayReconfigurationGate
   }
 
-  private static func rig() -> Rig {
+  private static func rig(countdownInterval: Duration = .seconds(1)) -> Rig {
     let world = FakeDisplayWorld()
     let identity = DisplayConfigIdentity(vendor: 0x3669, model: 9, serial: 9, isBuiltIn: false)
     world.attach(
@@ -52,7 +52,9 @@ struct DisplayModeEnumerationTests {
     let modes = DisplayModeCoordinator(
       gate: gate,
       configurator: configurator,
-      persistence: persistence
+      persistence: persistence,
+      notificationCenter: NotificationCenter(),
+      countdownInterval: countdownInterval
     )
     return Rig(
       world: world, configurator: configurator, modes: modes,
@@ -191,6 +193,57 @@ struct DisplayModeEnumerationTests {
     let result = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
     #expect(result.contains("recheck 4 reported 2560 × 1080"))
     #expect(result.contains("driven 3440 x 1440 at 175.000 Hz, verified"))
+  }
+
+  @Test func recoveredPreviewCannotKeepAfterRollingBack() async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
+      requested: Self.smaller, achieved: Self.native, selection: .init(id: 2, count: 2, variable: false)))
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    rig.world.setCurrentMode(Self.smaller, for: id)
+    rig.modes.handleDisplaysChanged(observedLive: [id])
+    await settle(rig)
+    let recovered = try #require(rig.modes.preview)
+    #expect(recovered.canKeep)
+
+    rig.world.setCurrentMode(Self.native, for: id)
+    guard case .failed = await rig.modes.confirm(recovered) else {
+      Issue.record("Keep should refuse to reapply a transient mode")
+      return
+    }
+    #expect(rig.world.applies.count == 1)
+    let rejected = try #require(rig.modes.preview)
+    #expect(!rejected.canKeep)
+    #expect(rejected.isCountingDown)
+    #expect(rig.modes.previewStatus(for: id)?.state == "failed")
+    #expect(rig.modes.resolutionProblem(for: id)?.commit.selection?.id == 2)
+    #expect(await rig.modes.revert(rejected) == .reverted)
+  }
+
+  @Test(arguments: [true, false])
+  func countdownReportsRecoveryWithoutAnotherScreenNotification(lands: Bool) async throws {
+    let rig = Self.rig(countdownInterval: .milliseconds(40))
+    let id = Self.panelID
+    rig.configurator.nextModeApplyFailure = .init(unhonouredCommit:
+      .init(requested: Self.smaller, achieved: Self.native))
+    rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    let recovery = try #require(rig.modes.preview)
+    #expect(!recovery.canKeep)
+    if lands { rig.world.setCurrentMode(Self.smaller, for: id) }
+    for _ in 0..<500 {
+      guard let preview = rig.modes.preview, !preview.canKeep, preview.secondsRemaining > 26 else { break }
+      try await Task.sleep(for: .milliseconds(5))
+    }
+    let preview = try #require(rig.modes.preview)
+    #expect(preview.canKeep == lands)
+    #expect(preview.requestID == recovery.requestID)
+    #expect(rig.modes.previewStatus(for: id)?.state == (lands ? "verified" : "failed"))
+    #expect(rig.modes.resolutionProblem(for: id)?.recheck?.verified == lands)
+    #expect(rig.world.applies.count == 1)
+    #expect(await rig.modes.revert(preview) == .reverted)
   }
 
   @Test func recoveryExplainsARefreshVariantMismatchAtTheSameNominalRate() {

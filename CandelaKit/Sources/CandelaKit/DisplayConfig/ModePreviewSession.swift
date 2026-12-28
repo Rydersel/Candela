@@ -289,9 +289,18 @@ public actor ModePreviewSession {
   /// Call once per second. Returns nil while the countdown runs, and the
   /// outcome when it expires.
   public func tick() -> PreviewOutcome? {
-    guard let current = outstanding, countdown.tick() else { return nil }
-    if recheckRecovery(on: current.displayID) { return nil }
-    return revertOutstanding()
+    guard let current = outstanding, countdown.isArmed else { return nil }
+    let expired = countdown.tick()
+    // Screen notifications can all arrive before readback settles. Use the
+    // existing clock for two early reads, then the final check at expiry.
+    // Only a verified late change can restart the confirmation window.
+    if current.awaitingFramebuffer {
+      let elapsed = countdownSeconds - countdown.remaining
+      if expired || elapsed == 1 || elapsed == 3 {
+        if recheckRecovery(on: current.displayID) { return nil }
+      }
+    }
+    return expired ? revertOutstanding() : nil
   }
 
   /// Only a late initial apply can become a normal preview. A failed Keep,
@@ -380,6 +389,16 @@ public actor ModePreviewSession {
       if restoring {
         try configurator.restore(mode, to: displayID, scope: .session)
       } else {
+        // A late match can disappear before the user sees it. Compare the
+        // two live readings, since one picker row can represent two modes.
+        if let check = latestRecoveryCheck, check.verified {
+          let live = configurator.achievedMode(for: displayID)
+          guard live == check.achieved else {
+            throw DisplayConfigError(unhonouredCommit: .init(
+              requested: mode, achieved: live, hadScanout: outstanding?.hasScanout == true,
+              selection: outstanding?.selection))
+          }
+        }
         _ = try configurator.apply(mode, to: displayID, scope: .session,
                                    matchingVariableRefresh: outstanding?.selection?.variable)
       }
