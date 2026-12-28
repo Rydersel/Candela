@@ -146,7 +146,7 @@ struct DisplayModeEnumerationTests {
     let third = DisplayMode(ioModeID: 7, logicalWidth: 1920, logicalHeight: 1080,
       pixelWidth: 3840, pixelHeight: 2160, refreshHz: 175, isNative: false)
     rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit: .init(
-      requested: Self.smaller, achieved: Self.native))
+      requested: Self.smaller, achieved: Self.native, selection: .init(id: 2, count: 2, variable: false)))
     rig.modes.select(Self.smaller, on: id, from: .panel, surface: .floatingPanel)
     let request = try #require(rig.modes.previewStatus(for: id))
     #expect(request.state == "requested")
@@ -159,6 +159,12 @@ struct DisplayModeEnumerationTests {
     #expect(rig.modes.preview?.canKeep == false)
     let mismatch = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
     #expect(mismatch.contains("reported 3440 × 1440"))
+    #expect(mismatch.contains("fixed refresh"))
+    #expect(mismatch.contains("selected mode 2"))
+    #expect(mismatch.contains("2 matches"))
+    #expect(mismatch.contains("at report time mode 7, 1920 × 1080"))
+    #expect(mismatch.contains("reported mode 1"))
+    #expect(rig.modes.preview?.unhonouredCommit?.selection?.id == 2)
     #expect(mismatch.contains("recheck 1 reported 1920 × 1080, framebuffer 3840 × 2160"))
 
     rig.world.setCurrentMode(Self.smaller, for: id)
@@ -299,6 +305,34 @@ struct DisplayModeEnumerationTests {
   private static func remote1080p(hz: Double) -> DisplayMode {
     DisplayMode(ioModeID: 88, logicalWidth: 1920, logicalHeight: 1080,
       pixelWidth: 3840, pixelHeight: 2160, refreshHz: hz, isNative: false)
+  }
+
+  @Test(arguments: [false, true])
+  func diagnosticsCompareFailedPreviewWithLaterSystemSettingsMode(reverse: Bool) async throws {
+    let rig = Self.rig()
+    let id = Self.panelID
+    let remote = Self.remote1080p(hz: 60)
+    let prior = reverse ? Self.local4K : remote
+    let requested = reverse ? remote : Self.local4K
+    rig.world.attach(ConfiguredDisplay(id: id, identity: rig.identity, name: "4K OLED", isBuiltIn: false),
+      modes: [prior, requested], current: prior, nativePixels: (width: 3840, height: 2160))
+    rig.modes.refreshCatalog(for: id)
+    rig.configurator.nextModeApplyFailure = DisplayConfigError(unhonouredCommit:
+      .init(requested: requested, achieved: prior, selection: .init(id: requested.ioModeID, count: 1, variable: nil)))
+    rig.modes.select(requested, on: id, from: .panel, surface: .floatingPanel)
+    await settle(rig)
+    let recovery = try #require(rig.modes.preview)
+    #expect(await rig.modes.revert(recovery) == .reverted)
+
+    // System Settings changes the active mode without replacing the failed preview record.
+    rig.world.setCurrentMode(requested, for: id)
+    let screen = try #require(rig.modes.diagnosticsResolutionProblem(for: id))
+    let report = rig.modes.diagnosticsResolutionField(for: id, scrub: { $0 }).value
+    #expect(screen == report)
+    #expect(screen.contains("selected mode \(requested.ioModeID)"))
+    #expect(screen.contains("reported mode \(prior.ioModeID)"))
+    #expect(screen.contains("reverted by the person"))
+    #expect(screen.contains("at report time mode \(requested.ioModeID), \(DisplayModeCopy.size(requested))"))
   }
 
   @Test func remoteAndLocalModesKeepTheirOwnRefreshRatesThroughARoundTrip() async throws {

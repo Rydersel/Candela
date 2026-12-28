@@ -1,3 +1,4 @@
+import AppKit
 import CandelaKit
 import CoreGraphics
 import Darwin
@@ -253,9 +254,30 @@ private enum DiagnosticsSystemInfo {
 extension DisplayModeCoordinator {
   func diagnosticsResolutionField(for displayID: CGDirectDisplayID,
                                   scrub: (String) -> String) -> DiagnosticsReportSnapshot.Field {
-    let details = resolutionProblem(for: displayID)?.description ?? report(for: displayID).map {
+    let details = diagnosticsResolutionProblem(for: displayID) ?? report(for: displayID).map {
       scrub(DiagnosticsCopy.reapplyProblem($0.notice, app: AppInfo.productName))
     }
     return .init("last resolution problem", details ?? "none recorded")
+  }
+
+  /// Use the same comparison on screen and in the report. A later change in
+  /// System Settings can share a picker row with the failed mode, so read the
+  /// active ID directly without rebuilding the catalog or changing the record.
+  func diagnosticsResolutionProblem(for displayID: CGDirectDisplayID) -> String? {
+    guard let problem = resolutionProblem(for: displayID) else { return nil }
+    var details = problem.description
+    guard problem.commit.selection != nil, let live = configurator.achievedMode(for: displayID) else {
+      return details
+    }
+    details += " · at report time mode \(live.ioModeID), \(DisplayModeCopy.size(live)), "
+      + "framebuffer \(live.pixelWidth) × \(live.pixelHeight), \(DisplayModeCopy.refresh(live.refreshHz))"
+    if let screen = NSScreen.screens.first(where: { $0.displayID == displayID }) {
+      let minimum = screen.minimumRefreshInterval
+      let maximum = screen.maximumRefreshInterval
+      if minimum > 0, maximum >= minimum, maximum.isFinite {
+        details += String(format: " (AppKit %.2f–%.2f Hz)", 1 / maximum, 1 / minimum)
+      }
+    }
+    return details
   }
 }

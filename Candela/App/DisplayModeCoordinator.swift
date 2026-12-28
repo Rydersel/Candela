@@ -307,6 +307,12 @@ final class DisplayModeCoordinator {
       let requested = geometry(commit.requested, revealed: commit.requested.isRevealed)
       let reported = commit.achieved.map { geometry($0, revealed: reportedRevealed) } ?? "nothing readable"
       var result = "\(date.formatted(.iso8601)) · \(source) · \(check) · requested \(requested) · reported \(reported)"
+      if let selection = commit.selection {
+        let kind = selection.variable.map { $0 ? "variable refresh" : "fixed refresh" } ?? "refresh type unknown"
+        let count = selection.count == 1 ? "1 match" : "\(selection.count) matches"
+        result += " · selected mode \(selection.id) (\(kind), \(count), picker mode \(commit.requested.ioModeID))"
+        if let achieved = commit.achieved { result += " · reported mode \(achieved.ioModeID)" }
+      }
       if let recheck {
         let reading = recheck.achieved.map { geometry($0) } ?? "nothing readable"
         result += " · recheck \(recheck.number) reported \(reading)"

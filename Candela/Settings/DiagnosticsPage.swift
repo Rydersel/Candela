@@ -568,11 +568,11 @@ struct DiagnosticsPage: View {
       ))
     }
 
-    if let problem = model.displayModes.resolutionProblem(for: state.id) {
+    if let problem = model.displayModes.diagnosticsResolutionProblem(for: state.id) {
       SettingsCardDivider()
       VStack(alignment: .leading, spacing: 4) {
         Text("Last resolution problem")
-        valueText(problem.description)
+        valueText(problem)
           .font(.callout)
           .fixedSize(horizontal: false, vertical: true)
           .textSelection(.enabled)
