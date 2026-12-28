@@ -27,6 +27,14 @@ final class FakeConfigurator: DisplayConfiguring, @unchecked Sendable {
   private var _applied: [Applied] = []
   private var _appliedDisplayIDs: [CGDirectDisplayID] = []
   private var _current: DisplayMode?
+  private var _restorationOverride: DisplayMode?
+  var restorationOverride: DisplayMode? {
+    get { lock.withLock { _restorationOverride } }
+    set { lock.withLock { _restorationOverride = newValue } }
+  }
+  func modeForRestoration(for _: CGDirectDisplayID) -> DisplayMode? {
+    restorationOverride ?? current
+  }
   private var _failWith: DisplayConfigError?
   private var _failOnlyDisplay: CGDirectDisplayID?
   private var _divergeNextApplyTo: DisplayMode?
@@ -442,6 +450,16 @@ struct ModePreviewSessionTests {
     let outcome = await session.tick() // expires
     #expect(outcome == .reverted)
     #expect(fake.applied.last == .init(modeID: 1, scope: .session))
+  }
+
+  @Test func revertRestoresTheRunningRefreshVariantEvenWhenThePickerCollapsedIt() async {
+    let fake = FakeConfigurator.online(7)
+    fake.current = mode(94)
+    fake.restorationOverride = mode(95)
+    let session = ModePreviewSession(configurator: fake)
+    _ = await session.begin(mode: mode(2), on: 7)
+    #expect(await session.revert(answer(2)) == .reverted)
+    #expect(fake.applied.last == .init(modeID: 95, scope: .session))
   }
 
   @Test func revertingRestoresTheExactPrePreviewMode() async {
@@ -1067,6 +1085,23 @@ extension ModePreviewSessionTests {
 }
 
 extension ModePreviewSessionTests {
+  @Test func theOppositeRefreshVariantCannotPromoteARejectedPreview() async throws {
+    let fake = FakeConfigurator.online(7)
+    let prior = distinctMode(1, width: 1920, height: 1080)
+    fake.current = prior
+    fake.nextCommittedError = .init(unhonouredCommit: .init(
+      requested: mode(2), achieved: prior, selection: .init(id: 4, count: 2, variable: false)))
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: mode(2), on: 7).get()
+    fake.current = mode(2) // Same size and rate, but the variable twin.
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    fake.current = mode(4)
+    #expect(await session.recheckRecovery(on: 7))
+    #expect(await session.revert(answer(2)) == .reverted)
+    #expect(fake.current == prior)
+  }
+
   @Test func aDelayedRecoveryAnswerCannotKeepAFreshPreviewOfTheSameMode() async throws {
     let fake = FakeConfigurator.online(7, 8, 42)
     fake.current = mode(1)

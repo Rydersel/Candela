@@ -2,15 +2,10 @@ import Foundation
 
 /// Collapses mode rows that no surface can render differently.
 ///
-/// CoreGraphics publishes pairs alike in logical geometry, framebuffer geometry
-/// and refresh, differing only in `ioModeID`. Measured 2026-08-17 across the
-/// three attached panels, after the desktop-usability filter: 42 such buckets on
-/// the Dell, 0 on the MAG, 0 on the built-in. All but one are byte-identical in
-/// the CGS descriptor apart from the mode number; the exception (the 1080x1920
-/// HiDPI rung) differs only in `kDisplayModeDefaultFlag`, which changes nothing
-/// a person sees, and is collapsed too. Two pairs were applied and read back
-/// against a positive control and achieved the same logical size, framebuffer,
-/// refresh, bounds and scale.
+/// Identical labels can hide a fixed rate and a variable range with the same
+/// ceiling. Even the detailed CGS descriptors can be identical apart from ID.
+/// The representative is a picker key. Resolve the refresh variant at apply
+/// time and capture the live handle separately for Revert.
 ///
 /// Two modes can still be bound to different wire timings. The controller's
 /// active timing is read after an apply where its registry record exists, but

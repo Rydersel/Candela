@@ -187,6 +187,18 @@ struct DisplayModeEnumerationTests {
     #expect(result.contains("driven 3440 x 1440 at 175.000 Hz, verified"))
   }
 
+  @Test func recoveryExplainsARefreshVariantMismatchAtTheSameNominalRate() {
+    for variable in [false, true] {
+      let other = DisplayMode(ioModeID: 69, logicalWidth: 2560, logicalHeight: 1080,
+        pixelWidth: 2560, pixelHeight: 1080, refreshHz: 175, isNative: false)
+      let failure = DisplayConfigError.UnhonouredCommit(
+        requested: Self.smaller, achieved: other, selection: .init(id: 2, count: 2, variable: variable))
+      let instruction = DisplayModeCopy.recoveryInstruction(for: failure)
+      #expect(instruction.contains(variable ? "variable refresh" : "fixed refresh"))
+      #expect(instruction.contains("Revert"))
+    }
+  }
+
   @Test func diagnosticsDistinguishLateLandingFromTheChoiceToRevert() async throws {
     let rig = Self.rig()
     let id = Self.panelID

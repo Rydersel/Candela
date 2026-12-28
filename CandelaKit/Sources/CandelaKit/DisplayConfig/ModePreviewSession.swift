@@ -51,6 +51,7 @@ public actor ModePreviewSession {
     let displayIdentity: DisplayConfigIdentity
     /// Updated only after a committed failure; precommit refusals move nothing.
     var unhonouredCommit: DisplayConfigError.UnhonouredCommit?
+    var selection: PublishedModeSelection?
     var awaitingFramebuffer = false
     var hasScanout = false
   }
@@ -149,7 +150,7 @@ public actor ModePreviewSession {
         // That error describes the OTHER display; `DisplayConfigError` carries no
         // display ID, and widening it would touch every caller.
         if case let .failed(error) = revertOutstanding() { return .failure(error) }
-        guard let read = configurator.currentMode(for: displayID) else {
+        guard let read = configurator.modeForRestoration(for: displayID) else {
           return .failure(DisplayConfigError(cgErrorCode: CGError.failure.rawValue))
         }
         previous = read
@@ -157,7 +158,7 @@ public actor ModePreviewSession {
     } else {
       // Capture before applying: revert restores this exact mode, not
       // whatever macOS considers the default.
-      guard let read = configurator.currentMode(for: displayID) else {
+      guard let read = configurator.modeForRestoration(for: displayID) else {
         // No readable mode means no way back, so refuse the preview.
         return .failure(DisplayConfigError(cgErrorCode: CGError.failure.rawValue))
       }
@@ -165,13 +166,14 @@ public actor ModePreviewSession {
     }
 
     var unhonoured: DisplayConfigError.UnhonouredCommit?
+    var selection: PublishedModeSelection?
     guard displayStillMatches(displayID, identity: displayIdentity) else {
       discard(displayID: displayID)
       lastOutcome = .stale
       return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
     }
     do {
-      try configurator.apply(mode, to: displayID, scope: .preview)
+      selection = try configurator.apply(mode, to: displayID, scope: .preview, matchingVariableRefresh: nil)
     } catch let error as DisplayConfigError {
       // A commit the display did not honour is not a refusal: the display is on a
       // mode nobody picked, and failing here would leave it there with no
@@ -218,8 +220,10 @@ public actor ModePreviewSession {
       displayID: displayID, previousMode: previous, previewedMode: mode,
       displayIdentity: displayIdentity,
       unhonouredCommit: unhonoured,
+      selection: selection ?? unhonoured?.selection,
       awaitingFramebuffer: unhonoured != nil && unhonoured?.scanoutTiming == nil
-        && unhonoured?.achieved?.matchesGeometry(of: mode) != true,
+        && ModeApplyVerification.verdict(requested: mode, achieved: unhonoured?.achieved,
+                                         selection: unhonoured?.selection) == .unhonoured,
       hasScanout: unhonoured?.hadScanout == true ||
         (unhonoured != nil && configurator.scanoutTiming(for: displayID) != nil)
     )
@@ -301,7 +305,7 @@ public actor ModePreviewSession {
     let achieved = configurator.achievedMode(for: displayID)
     let timing = configurator.scanoutTiming(for: displayID)
     if timing != nil { outstanding?.hasScanout = true }
-    let matches = ModeApplyVerification.verdict(requested: mode, achieved: achieved) == .honoured
+    let matches = ModeApplyVerification.verdict(requested: mode, achieved: achieved, selection: commit.selection) == .honoured
     // Revealed modes are staged by ID. A different handle with identical
     // geometry cannot authorize Keep, just as on the initial apply.
     let sameHandle = !mode.isRevealed || achieved?.ioModeID == mode.ioModeID
@@ -324,7 +328,8 @@ public actor ModePreviewSession {
       lastOutcome = nil
     } else {
       outstanding?.unhonouredCommit = .init(
-        requested: mode, achieved: achieved, hadScanout: item.hasScanout || timing != nil)
+        requested: mode, achieved: achieved, hadScanout: item.hasScanout || timing != nil,
+        selection: commit.selection)
     }
     return verified
   }
@@ -375,7 +380,8 @@ public actor ModePreviewSession {
       if restoring {
         try configurator.restore(mode, to: displayID, scope: .session)
       } else {
-        try configurator.apply(mode, to: displayID, scope: .session)
+        _ = try configurator.apply(mode, to: displayID, scope: .session,
+                                   matchingVariableRefresh: outstanding?.selection?.variable)
       }
     } catch let error as DisplayConfigError {
       if let commit = error.unhonouredCommit {

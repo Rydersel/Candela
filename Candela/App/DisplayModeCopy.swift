@@ -124,6 +124,12 @@ enum DisplayModeCopy {
   }
 
   static func recoveryInstruction(for commit: DisplayConfigError.UnhonouredCommit) -> String {
+    if let selection = commit.selection, let variable = selection.variable,
+       let actual = commit.achieved, actual.ioModeID != selection.id,
+       actual.matchesGeometry(of: commit.requested) {
+      let kind = variable ? "variable refresh" : "fixed refresh"
+      return "Candela couldn’t verify \(kind) at this rate. Revert, then check the refresh rate in System Settings → Displays."
+    }
     guard commit.scanoutTiming == nil, let actual = commit.achieved,
           commit.requested.provenance == .coreGraphics,
           !actual.matchesGeometry(of: commit.requested) else { return recoveryInstruction() }

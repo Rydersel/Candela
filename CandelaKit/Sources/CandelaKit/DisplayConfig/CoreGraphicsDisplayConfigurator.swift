@@ -207,6 +207,15 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
                         in: Self.merged(enumerate(displayID)))
   }
 
+  public func modeForRestoration(for displayID: CGDirectDisplayID) -> DisplayMode? {
+    guard let live = achievedMode(for: displayID) else { return nil }
+    let pass = enumerate(displayID)
+    // The raw read alone cannot distinguish a revealed mode from a published
+    // one. Only return it directly when the desktop-usable list confirms it.
+    if pass.published.contains(live) { return live }
+    return DisplayModeList.resolve(live, in: Self.merged(pass))
+  }
+
   /// Resolved rather than looked up: the display can be running a duplicate the
   /// enumeration collapsed, and `CGDisplayCopyDisplayMode` answers with the live
   /// id either way. See `DisplayModeList.resolve`.
@@ -271,13 +280,21 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   public func apply(
     _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope
   ) throws {
-    try apply(mode, to: displayID, scope: scope, enforcesScanout: true)
+    _ = try apply(mode, to: displayID, scope: scope, matchingVariableRefresh: nil)
+  }
+
+  public func apply(
+    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope,
+    matchingVariableRefresh: Bool?
+  ) throws -> PublishedModeSelection? {
+    try apply(mode, to: displayID, scope: scope, enforcesScanout: true,
+              matchingVariableRefresh: matchingVariableRefresh)
   }
 
   public func restore(
     _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope
   ) throws {
-    try apply(mode, to: displayID, scope: scope, enforcesScanout: false)
+    _ = try apply(mode, to: displayID, scope: scope, enforcesScanout: false, matchingVariableRefresh: nil)
   }
 
   /// `enforcesScanout` false is the way back: it neither refuses a withheld
@@ -286,8 +303,9 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// leaves a preview outstanding and its gate claim held for the session.
   private func apply(
     _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope,
-    enforcesScanout: Bool
-  ) throws {
+    enforcesScanout: Bool, matchingVariableRefresh: Bool?
+  ) throws -> PublishedModeSelection? {
+    var selection: PublishedModeSelection?
     try guardedApply(
       mode, to: displayID, enforcesScanout: enforcesScanout,
       nativePixels: { mode.isNative ? (mode.pixelWidth, mode.pixelHeight) : nativePixels(for: displayID) },
@@ -295,7 +313,8 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     ) {
       switch mode.provenance {
       case .coreGraphics:
-        try applyPublishedMode(mode, to: displayID, scope: scope, restoring: !enforcesScanout)
+        selection = try applyPublishedMode(mode, to: displayID, scope: scope, restoring: !enforcesScanout,
+                                           matchingVariableRefresh: matchingVariableRefresh)
       case .coreGraphicsServices:
         try applyRevealedMode(mode, to: displayID, scope: scope)
       case .synthesized:
@@ -311,6 +330,7 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
         throw DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue)
       }
     }
+    return selection
   }
 
   /// The quarantine and the scan-out check around one commit. Internal so a
@@ -338,7 +358,7 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
       // A framebuffer failure exits before the timing check. Preserve what
       // we already know about this controller for the recovery recheck.
       throw DisplayConfigError(unhonouredCommit: .init(
-        requested: failure.requested, achieved: failure.achieved, hadScanout: true))
+        requested: failure.requested, achieved: failure.achieved, hadScanout: true, selection: failure.selection))
     }
     // No record before means none after: a location the reader cannot match
     // (behind a hub, for one) would otherwise cost every apply the full
@@ -495,8 +515,9 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
   /// actually denotes, stage, commit, then read back what the display is
   /// actually running.
   private func applyPublishedMode(
-    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope, restoring: Bool
-  ) throws {
+    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope, restoring: Bool,
+    matchingVariableRefresh: Bool?
+  ) throws -> PublishedModeSelection {
     let published = copyModes(displayID)
     guard var cgMode = published.first(where: { $0.0 == mode.ioModeID })?.1 else {
       throw DisplayConfigError(cgErrorCode: CGError.illegalArgument.rawValue)
@@ -518,17 +539,46 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
       throw DisplayConfigError(cgErrorCode: CGError.illegalArgument.rawValue)
     }
 
-    if !restoring, let twin = twins.preferred(
-      displayID: displayID, requested: mode, resolved: resolved, scope: scope,
-      connection: { activeConnection(displayID) },
-      lookup: { id in
-        published.first { $0.0 == id }.map { Self.displayMode(ioModeID: id, mode: $0.1) }
-      },
-      current: { achievedMode(for: displayID) }
-    ), let observed = published.first(where: { $0.0 == twin.ioModeID }) {
-      cgMode = observed.1
+    let matches = published.compactMap { id, candidate -> DisplayMode? in
+      guard candidate.width == cgMode.width, candidate.height == cgMode.height,
+            candidate.pixelWidth == cgMode.pixelWidth, candidate.pixelHeight == cgMode.pixelHeight,
+            candidate.refreshRate == cgMode.refreshRate else { return nil }
+      return Self.displayMode(ioModeID: id, mode: candidate)
+    }
+    var variable: Bool?
+    if !restoring, mode == resolved, matches.count > 1 {
+      lazy var reader = DisplayRefreshReader(displayID: displayID)
+      let active = achievedMode(for: displayID)
+      var kinds: [Int32: Bool] = [:]
+      var choice = PublishedModeTwins.refreshChoice(
+        requested: mode, published: matches, active: active, scope: scope,
+        matchingVariableRefresh: matchingVariableRefresh, isVariable: { candidate in
+          let value = reader?.isVariable(candidate)
+          kinds[candidate.ioModeID] = value
+          return value
+        }
+      )
+      if let choice {
+        variable = kinds[choice.ioModeID]
+      } else if matchingVariableRefresh == nil {
+        choice = twins.preferred(
+          displayID: displayID, requested: mode, resolved: resolved, scope: scope,
+          connection: { activeConnection(displayID) },
+          lookup: { id in matches.first { $0.ioModeID == id } },
+          current: { active }
+        )
+      }
+      if let choice, let selected = published.first(where: { $0.0 == choice.ioModeID }) {
+        cgMode = selected.1
+      }
     }
 
+    let selection = PublishedModeSelection(id: cgMode.ioDisplayModeID, count: matches.count, variable: variable)
+    // A changed or unreadable pair cannot silently replace an approved
+    // refresh kind. Refuse before opening a transaction and retain Revert.
+    if let matchingVariableRefresh, selection.variable != matchingVariableRefresh {
+      throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
+    }
     let config = try beginDisplayConfiguration()
     // Staging is checked, not discarded: if this fails,
     // `CGCompleteDisplayConfiguration` commits the empty configuration and
@@ -548,9 +598,9 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
     // THE RETURN CODE IS NOT THE EVIDENCE; the achieved mode is. Bounded settle
     // rather than one read, as `applyRotation` does.
     let achieved = settled(read: { achievedMode(for: displayID) }) {
-      ModeApplyVerification.verdict(requested: mode, achieved: $0) == .honoured
+      ModeApplyVerification.verdict(requested: mode, achieved: $0, selection: selection) == .honoured
     }
-    guard ModeApplyVerification.verdict(requested: mode, achieved: achieved) == .honoured else {
+    guard ModeApplyVerification.verdict(requested: mode, achieved: achieved, selection: selection) == .honoured else {
       // Both geometries, here and in the error: a code alone says nothing about
       // which mode is on the glass.
       Logger(subsystem: "com.rydersel.Candela", category: "topology").error(
@@ -564,8 +614,11 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
       // Its own error, not a platform code: THIS one committed, so a caller
       // holding a fallback must use it.
       throw DisplayConfigError(
-        unhonouredCommit: .init(requested: mode, achieved: achieved))
+        unhonouredCommit: .init(
+          requested: mode, achieved: achieved,
+          selection: selection))
     }
+    return selection
   }
 
   /// The window in which a committed mode change is still allowed to be landing.

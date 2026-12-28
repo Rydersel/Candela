@@ -35,6 +35,86 @@ struct PublishedModeTwinsTests {
                     current: { current })
   }
 
+  @Test func fractionalRefreshUsesTheSamePrecisionAsThePublishedMode() {
+    #expect(DisplayRefreshReader.refreshHz(15_728_640) == 240)
+    #expect(DisplayRefreshReader.refreshHz(7_856_456) == 119.9)
+    #expect(DisplayRefreshReader.refreshHz(3_928_228) == 59.9)
+    #expect(DisplayRefreshReader.refreshHz(15_712_911) == 239.8)
+  }
+
+  @Test func numericRefreshFrom60HzChoosesFixedRegardlessOfIDOrder() {
+    for fixed: Int32 in [193, 195] {
+      let choice = PublishedModeTwins.refreshChoice(
+        requested: mode(193), published: [mode(193), mode(195)], active: mode(138, hz: 60),
+        scope: .preview, isVariable: { $0.ioModeID != fixed })
+      #expect(choice == mode(fixed))
+    }
+  }
+
+  @Test func changingSizeAtTheSameRatePreservesVariableRefreshAndKeepUsesTheLiveHandle() {
+    let pair = [mode(178), mode(181)]
+    let active = mode(134, width: 1920, height: 1080, pixelWidth: 3840, pixelHeight: 2160)
+    let selected = PublishedModeTwins.refreshChoice(
+      requested: mode(178), published: pair, active: active, scope: .preview,
+      isVariable: { [134, 181].contains($0.ioModeID) })
+    #expect(selected == mode(181))
+    for live in pair {
+      let kept = PublishedModeTwins.refreshChoice(
+        requested: mode(178), published: pair, active: live, scope: .session,
+        isVariable: { _ in Issue.record("Keep already knows the active handle"); return nil })
+      #expect(kept == live)
+    }
+  }
+
+  @Test func keepResolvesThePreviewedKindEvenAfterAnExternalModeChange() {
+    let pair = [mode(193), mode(195)]
+    for variable in [false, true] {
+      for live in [mode(138, hz: 60), mode(193), mode(195)] {
+        for fixed: Int32 in [193, 195] {
+          let selected = PublishedModeTwins.refreshChoice(
+            requested: mode(193), published: pair, active: live, scope: .session,
+            matchingVariableRefresh: variable, isVariable: { $0.ioModeID != fixed })
+          #expect(selected == pair.first { ($0.ioModeID != fixed) == variable })
+        }
+      }
+      for ambiguous: Bool? in [true, false, nil] {
+        #expect(PublishedModeTwins.refreshChoice(
+          requested: mode(193), published: pair, active: mode(193), scope: .session,
+          matchingVariableRefresh: variable, isVariable: { _ in ambiguous }) == nil)
+      }
+    }
+  }
+
+  @Test func onlyKnownRefreshPairsRequireTheSubmittedHandleAtReadback() {
+    let selected = PublishedModeSelection(id: 195, count: 2, variable: false)
+    #expect(ModeApplyVerification.verdict(requested: mode(193), achieved: mode(195), selection: selected) == .honoured)
+    #expect(ModeApplyVerification.verdict(requested: mode(193), achieved: mode(193), selection: selected) == .unhonoured)
+    #expect(ModeApplyVerification.verdict(requested: mode(193), achieved: mode(195, hz: 60), selection: selected) == .unhonoured)
+    #expect(ModeApplyVerification.verdict(requested: mode(193), achieved: mode(193),
+      selection: .init(id: 195, count: 2, variable: nil)) == .honoured)
+  }
+
+  @Test func ambiguousOrUnrelatedModesCannotAuthorizeASubstitution() {
+    let pair = [mode(193), mode(195)]
+    for other in [mode(195, hz: 239.9), mode(195, pixelWidth: 3840), mode(195, native: true),
+                  mode(195, source: .coreGraphicsServices)] {
+      let selection = PublishedModeTwins.refreshChoice(
+        requested: mode(193), published: [mode(193), other], active: mode(138, hz: 60),
+        scope: .preview, isVariable: { _ in Issue.record("No exact pair"); return nil })
+      #expect(selection == nil)
+    }
+    for flag: Bool? in [true, false, nil] {
+      #expect(PublishedModeTwins.refreshChoice(
+        requested: mode(193), published: pair, active: mode(138, hz: 60), scope: .preview,
+        isVariable: { _ in flag }) == nil)
+    }
+    for scope in [DisplayConfigScope.session, .permanent] {
+      #expect(PublishedModeTwins.refreshChoice(
+        requested: mode(193), published: pair, active: mode(138, hz: 60), scope: scope,
+        isVariable: { $0.ioModeID == 193 }) == nil)
+    }
+  }
+
   @Test func observingTheLiveTwinPreservesThePickerAndKeepsOnlyWhatWasShown() {
     let twins = PublishedModeTwins()
     observe(twins, active: mode(14))

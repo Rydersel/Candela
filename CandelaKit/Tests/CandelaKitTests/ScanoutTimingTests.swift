@@ -244,9 +244,11 @@ struct ScanoutTimingTests {
     let error = try #require(throws: DisplayConfigError.self) {
       try configurator.guardedApply(target, to: 42, enforcesScanout: true,
         nativePixels: { (3440, 1440) }, achieved: { nil }) {
-          throw DisplayConfigError(unhonouredCommit: .init(requested: target, achieved: nil))
+          throw DisplayConfigError(unhonouredCommit: .init(
+            requested: target, achieved: nil, selection: .init(id: 195, count: 2, variable: false)))
         }
     }
+    #expect(error.unhonouredCommit?.selection == .init(id: 195, count: 2, variable: false))
     #expect(error.unhonouredCommit?.hadScanout == true)
     #expect(error.unhonouredCommit?.scanoutTiming == nil)
     #expect(script.reads == 1)
