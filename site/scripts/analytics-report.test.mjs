@@ -169,7 +169,7 @@ test('loadData keeps live aggregation queries within the D1 compound-select limi
   assert.equal(data.provisionalWindows, 2)
 })
 
-test('buildReport splits the app update checks by version on the latest day only', () => {
+test('update totals include today but version shares use the last complete UTC day', () => {
   const today = new Date('2026-09-04T15:00:00Z')
   const report = buildReport({
     counters: [
@@ -190,19 +190,84 @@ test('buildReport splits the app update checks by version on the latest day only
   }, 7, today)
 
   assert.equal(report.updateChecks, 36)
-  assert.equal(report.versionsDay, '2026-09-04')
-  assert.deepEqual(report.versions, { '1.0.0': 4, '1.0.1': 11 })
+  assert.equal(report.versionsDay, '2026-09-03')
+  assert.deepEqual(report.versions, { '1.0.0': 20, '1.0.1': 1 })
+  assert.deepEqual(report.versionShares, { '1.0.0': 95.24, '1.0.1': 4.76 })
+  assert.equal(report.checksPerDay, null)
+  assert.equal(report.daysWithChecks, 1)
   assert.equal(report.daily[5].updates, 21)
   assert.equal(report.daily[6].updates, 15)
   assert.match(formatCsv(report), /"App update checks",36/)
-  assert.match(formatTable(report), /checking in on 2026-09-04 from 1\.0\.1\s+11/)
-  assert.match(formatHtml(report), /Checking in on 2026-09-04, by version/)
+  assert.match(formatCsv(report), /"Check share \(%\) on 2026-09-03 UTC from 1\.0\.1",4\.76/)
+  assert.match(formatTable(report), /Checks on 2026-09-03 UTC from 1\.0\.1\s+1\n/)
+  assert.match(formatTable(report), /7 complete UTC days\)\s+unavailable/)
+  assert.match(formatHtml(report), /Update checks by version on 2026-09-03 UTC/)
+  assert.match(formatHtml(report), /95\.24%/)
+  assert.match(formatHtml(report), /1 of 7 complete UTC days/)
+  for (const output of [formatTable(report), formatHtml(report)]) {
+    assert.match(output, /users or installs/)
+    assert.match(output, /repeat/i)
+    assert.match(output, /offline/i)
+    assert.match(output, /disabled/i)
+  }
+})
+
+test('the 7-day report reads one extra day for the average without changing totals or charts', async () => {
+  // Local New Year's Eve has already crossed midnight UTC.
+  const now = new Date('2026-12-31T18:01:00-06:00')
+  const data = await reportModule.loadData(7, async (sql) => {
+    if (sql.includes('SELECT day, metric')) {
+      assert.match(sql, /day >= '2026-12-25'/)
+      return dayRange(8, now).map((day, index) => ({
+        day, metric: 'update_check', placement: '1.0.7', value: index === 7 ? 500 : 1 + index,
+      }))
+    }
+    if (sql.includes('FROM daily_counters')) {
+      assert.match(sql, /day >= '2026-12-26'/)
+      return [{ metric: 'update_check', value: 527 }]
+    }
+    return []
+  }, now)
+  const report = buildReport(data, 7, now)
+  assert.equal(report.updateChecks, 527)
+  assert.equal(report.daily.length, 7)
+  assert.equal(report.daily[0].day, '2026-12-26')
+  assert.equal(report.checksPerDay, 4)
+  assert.equal(report.daysWithChecks, 7)
+  assert.equal(report.versionsDay, '2026-12-31')
+  assert.match(formatCsv(report), /"Checks per day \(7 complete UTC days\)",4/)
+  assert.match(formatHtml(report), /7 complete UTC days/)
+})
+
+test('the 30-day report uses only the most recent week and does not substitute an older day', () => {
+  const now = new Date('2026-09-04T15:00:00Z')
+  const data = {
+    counters: [], liveCompleted: [], rollups: [], provisionalWindows: 0,
+    daily: dayRange(30, now).map((day, index) => ({
+      day, metric: 'update_check', placement: '1.0.7', value: index < 22 ? 500 : 10,
+    })),
+  }
+  data.daily.push({ day: '2026-09-03', metric: 'update_check', placement: 'other', value: '2' })
+  const report = buildReport(data, 30, now)
+  assert.equal(report.checksPerDay, 10.29)
+  assert.deepEqual(report.versionShares, { '1.0.7': 83.33, other: 16.67 })
+
+  data.daily = data.daily.filter(({ day }) => day !== '2026-09-03')
+  data.daily.push({ day: '2026-09-03', metric: 'pageview', value: 15 })
+  const missing = buildReport(data, 30, now)
+  assert.equal(missing.daysWithChecks, 6)
+  assert.equal(missing.checksPerDay, null)
+  assert.equal(missing.versionsDay, null)
+  assert.deepEqual(missing.versionShares, {})
+  assert.match(formatHtml(missing), /No checks recorded for the last complete UTC day/)
+  assert.doesNotMatch(formatCsv(missing), /NaN|undefined|null/)
 })
 
 test('a report with no update checks yet says so instead of borrowing the windows copy', () => {
   const report = buildReport({ counters: [], rollups: [], liveCompleted: [], provisionalWindows: 0, daily: [] }, 7, new Date('2026-09-04T15:00:00Z'))
   assert.equal(report.versionsDay, null)
   assert.deepEqual(report.versions, {})
-  assert.match(formatHtml(report), /No update checks yet\./)
-  assert.match(formatHtml(report), /none yet/)
+  assert.match(formatHtml(report), /No checks recorded for the last complete UTC day/)
+  assert.equal(report.daysWithChecks, 0)
+  assert.equal(report.checksPerDay, null)
 })

@@ -25,6 +25,45 @@ import UniformTypeIdentifiers
 /// capture is the comparison's positive control.
 @Suite("Panel render probe") @MainActor
 struct PanelRenderProbeTests {
+  @Test(.enabled(if: ProcessInfo.processInfo.environment["CANDELA_PROFILE_PROBE_DIR"] != nil))
+  func captureProfileSwitcher() async throws {
+    let directory = URL(fileURLWithPath: try #require(
+      ProcessInfo.processInfo.environment["CANDELA_PROFILE_PROBE_DIR"]))
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    let discovery = ScriptedDiscovery([(id: 7, key: "desk", name: "Studio Display"),
+                                       (id: 8, key: "side", name: "Office Display")])
+    let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(),
+                         audioDevices: FakeAudio(), profiles: ProfileLibrary(defaults: InMemoryDefaults()),
+                         discoverDisplays: { discovery.discover($0) })
+    await model.refresh()
+    for state in model.displays {
+      state.controller.setBrightness(state.id == 7 ? 0.8 : 0.6)
+      await state.controller.waitForPendingWrites()
+    }
+    try model.profiles.save(name: "Work", keys: ["desk", "side"], in: model)
+    try model.profiles.save(name: "Evening", keys: ["desk"], sources: [
+      ProfileSource(key: "desk", name: "Studio Display", level: 35, visible: true, reason: nil),
+    ])
+    EnhancedAccessibility.enable()
+    defer { EnhancedAccessibility.disable() }
+    for (scheme, suffix) in [(ColorScheme.light, "light"), (.dark, "dark")] {
+      let panel = PanelHostingView(rootView: PanelView().environment(model)
+        .environment(\.colorScheme, scheme).background(scheme == .light ? Color.white : Color(white: 0.12)))
+      panel.setFrameSize(panel.fittingSize)
+      let window = mount(panel, scheme: scheme)
+      defer { window.contentView = nil; window.close() }
+      for page in ["panel", "switcher"] {
+        try await Task.sleep(for: .milliseconds(450))
+        window.setContentSize(panel.fittingSize)
+        panel.layoutSubtreeIfNeeded()
+        try save(nativeImage(panel), to: directory.appendingPathComponent("\(page)-\(suffix).png"))
+        let label = page == "panel" ? "Profiles" : "Back"
+        let button = try #require(accessibilityNodes(panel).first { ($0.accessibilityLabel?() ?? nil) == label })
+        #expect(button.accessibilityPerformPress?() == true)
+      }
+    }
+  }
+
   @Test(.enabled(if: ProcessInfo.processInfo.environment["CANDELA_RENDER_PROBE_DIR"] != nil))
   func captureConsecutivePanels() throws {
     let directory = URL(fileURLWithPath: try #require(
@@ -71,7 +110,18 @@ struct PanelRenderProbeTests {
     let name = "OLED Display"
     VolatilePrefs.set(["oledCareEnrolled.\(key)": true])
     defer { VolatilePrefs.remove(["oledCareEnrolled.\(key)"]) }
-    let model = TestFixtures.appModel(discovery: ScriptedDiscovery([(id: 7, key: key, name: name)]))
+    var lidDeadline: Date?
+    let lidSleep = LidSleepController(serviceStatus: { .enabled }, register: {}, send: { request, reply in
+      switch request {
+      case .start(let date): lidDeadline = date
+      case .stop: lidDeadline = nil
+      case .status, .automation: break
+      }
+      reply(LidSleepStatus(deadline: lidDeadline))
+    })
+    let awake = KeepAwake(holder: TestPowerAssertion(), clockNotifications: NotificationCenter())
+    let model = TestFixtures.appModel(
+      discovery: ScriptedDiscovery([(id: 7, key: key, name: name)]), lidSleep: lidSleep, keepAwake: awake)
     await model.refresh()
     let state = try #require(model.displays.first)
     model.oledCare.pauseDimming(for: key, duration: 15 * 60)
@@ -112,6 +162,30 @@ struct PanelRenderProbeTests {
       panel.layoutSubtreeIfNeeded()
       try save(nativeImage(panel), to: directory.appendingPathComponent("native-panel-awake-actions-\(suffix).png"))
       #expect(!model.keepAwake.isOn, "Opening duration choices must not activate Keep Awake")
+      #expect(!lidSleep.isOn)
+      let lidSwitch = try #require(accessibilityNodes(panel).first {
+        ($0.accessibilityLabel?() ?? nil) == "Keep awake with lid closed"
+      })
+      #expect(lidSwitch.accessibilityPerformPress?() == true)
+      try await Task.sleep(for: .milliseconds(250))
+      window.setContentSize(panel.fittingSize)
+      panel.layoutSubtreeIfNeeded()
+      try save(nativeImage(panel), to: directory.appendingPathComponent("native-panel-lid-closed-active-\(suffix).png"))
+      #expect(accessibilityNodes(panel).filter {
+        ($0.accessibilityLabel?() ?? nil) == "Keep display awake, Custom End Time…"
+      }.count == 1)
+      #expect(awake.isOn)
+      #expect(awake.expiresAt == lidDeadline)
+      for label in ["Keep display awake", "Keep awake with lid closed"] {
+        let node = try #require(accessibilityNodes(panel).first { ($0.accessibilityLabel?() ?? nil) == label })
+        // SwiftUI's native switch exposes an NSNumber through the Objective-C selector.
+        let selector = NSSelectorFromString("accessibilityValue")
+        let control = try #require(node as? NSObject)
+        try #require(control.responds(to: selector))
+        let switchValue = control.perform(selector)?.takeUnretainedValue() as? NSNumber
+        #expect(switchValue?.boolValue == true, "\(label) should be on")
+      }
+      await lidSleep.endKeepAwake(awake)
       #expect(accessibilityNodes(panel).filter {
         ($0.accessibilityLabel?() ?? nil) == "Keep awake duration"
       }.count == 1)
@@ -152,23 +226,25 @@ struct PanelRenderProbeTests {
     let directory = URL(fileURLWithPath: try #require(
       ProcessInfo.processInfo.environment["CANDELA_RENDER_PROBE_DIR"]))
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    for invalid in [false, true] {
+    for variant in ["valid", "invalid", "lid-closed"] {
       let now = Date()
       let selection = EndTimeSelection(currentDeadline: nil, now: { now }) { _ in
         Issue.record("Capturing a dialog must not apply its action")
         return nil
       }
-      if invalid { selection.deadline = now.addingTimeInterval(-60) }
+      if variant == "invalid" { selection.deadline = now.addingTimeInterval(-60) }
+      let lidClosed = variant == "lid-closed"
       let host = NSHostingView(rootView: EndTimePickerView(
-        selection: selection, detail: "OLED Display", actionTitle: "Pause Dimming",
-        cancel: { selection.cancel() }, confirm: { _ = selection.confirm() }))
+        selection: selection, detail: lidClosed ? "Choose when your Mac can sleep again." : "OLED Display",
+        actionTitle: lidClosed ? "Keep Awake" : "Pause Dimming",
+        cancel: { selection.cancel() }, confirm: { _ = await selection.confirm() }))
       host.setFrameSize(host.fittingSize)
       let window = mount(host, scheme: .dark)
       defer { window.contentView = nil; window.close() }
       try await Task.sleep(for: .milliseconds(100))
       host.layoutSubtreeIfNeeded()
       try save(nativeImage(host), to: directory.appendingPathComponent(
-        "end-time-dark-\(invalid ? "invalid" : "valid").png"))
+        "end-time-dark-\(variant).png"))
       #expect(host.fittingSize.width == 420)
       #expect(host.fittingSize.height < 400)
     }
@@ -279,7 +355,7 @@ struct EndTimePickerAccessibilityTests {
     }
     let host = NSHostingView(rootView: EndTimePickerView(
       selection: selection, detail: "OLED Display", actionTitle: "Pause Dimming",
-      cancel: { selection.cancel() }, confirm: { _ = selection.confirm() }))
+      cancel: { selection.cancel() }, confirm: { _ = await selection.confirm() }))
     host.setFrameSize(host.fittingSize)
     let window = NSWindow(
       contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: host.frame.size),

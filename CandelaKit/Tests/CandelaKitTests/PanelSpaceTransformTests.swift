@@ -99,6 +99,19 @@ struct PanelSpaceTransformTests {
 
   // MARK: - Coverage
 
+  @Test(arguments: DisplayRotation.allCases)
+  func exactGridEdgesLeaveAdjacentCellsEmpty(rotation: DisplayRotation) {
+    let size = rotation.swapsAxes ? CGSize(width: 1080, height: 1920) : CGSize(width: 1920, height: 1080)
+    let transform = PanelSpaceTransform(displaySize: size, rotation: rotation)
+    let strip = rotation.swapsAxes
+      ? CGRect(x: 0, y: 0, width: 1080, height: 800)
+      : CGRect(x: 0, y: 0, width: 800, height: 1080)
+    // Ten columns, ten rows. A positive fraction can assign an entire cell.
+    let cells = transform.coverage(ofDisplayRect: strip)
+    #expect(cells.filter { $0 > 0 }.count == 100)
+    #expect(cells.filter { $0 > 0.999999 }.count == 100)
+  }
+
   @Test func fullScreenRectCoversEveryCellFully() {
     let t = PanelSpaceTransform(
       displaySize: CGSize(width: 3440, height: 1440), rotation: .standard)

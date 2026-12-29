@@ -84,6 +84,12 @@ final class HDRShortcutAction {
 
   /// Keep the controller captured by the panel; a replug may reuse its display ID.
   func toggle(_ state: AppModel.DisplayState) async -> Outcome {
+    await change(state, desired: nil)
+  }
+
+  /// An explicit target is resolved under the same gate as a panel press.
+  /// Checking before the claim and toggling could invert a concurrent change.
+  func change(_ state: AppModel.DisplayState, desired: Bool?) async -> Outcome {
     guard target(state.id)?.controller === state.controller else {
       return .refused("The display changed. Try again.")
     }
@@ -98,16 +104,32 @@ final class HDRShortcutAction {
         ? "Finish the display checkup before switching HDR."
         : "Finish the current display change before switching HDR.")
     }
-    let outcome = await apply(to: state)
+    let outcome = await apply(to: state, desired: desired)
     await gate.release(.hdr)
     return outcome
   }
 
-  private func apply(to state: AppModel.DisplayState) async -> Outcome {
+  /// A profile holds the reconfiguration gate across all of its displays.
+  /// Reuse the same transition and verification without claiming it twice.
+  func applyUnderProfileClaim(_ state: AppModel.DisplayState, enabled: Bool,
+                              current: @MainActor () -> Bool) async -> Outcome {
+    guard await gate.holder == .profiles, current(), !isRunning, !state.controller.isHDRSettling else {
+      return .refused("The display changed. Review the profile again.")
+    }
+    return await apply(to: state, desired: enabled)
+  }
+
+  private func apply(to state: AppModel.DisplayState, desired: Bool?) async -> Outcome {
     guard !isBlocked(), target(state.id)?.controller === state.controller else {
       return .refused("The display changed. Try again.")
     }
     let controller = state.controller
+    if desired == controller.isHDREngaged {
+      guard controller.hdrCapabilityProbed else {
+        return .refused("HDR support is still being checked. Try again shortly.")
+      }
+      return .changed(name: PanelView.title(for: state.display), enabled: controller.isHDREngaged)
+    }
     if !controller.isHDREngaged {
       // The panel button's own answer, so the two never disagree about why.
       if let reason = PanelView.hdrRefusalReason(

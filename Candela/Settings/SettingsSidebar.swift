@@ -36,6 +36,7 @@ struct SettingsSidebar: View {
   var onReselect: (SettingsDestination) -> Void = { _ in }
 
   @Environment(AppModel.self) private var model
+  @Environment(UpdateReminderState.self) private var reminder: UpdateReminderState?
   /// Published by the shell, so the wordmark relights with the canvas.
   @Environment(\.settingsAccent) private var lighting
 
@@ -55,11 +56,24 @@ struct SettingsSidebar: View {
           }
           ForEach(Array(section.panes.enumerated()), id: \.element) { index, id in
             let pane = SettingsRegistry.descriptor(for: id)
+            let update = id == .about ? reminder?.marker : nil
             row(
-              .pane(pane.id), label: pane.title, symbol: pane.symbol,
+              .pane(pane.id), label: update.map { "\(pane.title), update \($0.version) available" } ?? pane.title,
+              symbol: pane.symbol,
               accent: pane.accent.accent
             ) {
-              Text(pane.title).lineLimit(1)
+              HStack {
+                Text(pane.title).lineLimit(1)
+                if update != nil {
+                  Spacer(minLength: 4)
+                  Text("Update")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(pane.accent.accent)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(pane.accent.accent.opacity(0.14), in: Capsule())
+                }
+              }
             }
             // A headerless break: a header's worth of air with nothing
             // said, so the utility rows do not read as another section.
@@ -165,7 +179,7 @@ struct SettingsSidebar: View {
   /// Spelled out because `.help` becomes the row's accessibility hint. Nil past
   /// the ninth row, where the shortcuts stop.
   private static func commandHint(for id: PaneID) -> Text? {
-    guard let index = SettingsRegistry.paneOrder.firstIndex(of: id), index < 9 else { return nil }
+    guard let index = SettingsRegistry.shortcutOrder.firstIndex(of: id) else { return nil }
     return Text(verbatim: "Command \(index + 1)")
   }
 
@@ -280,24 +294,7 @@ struct SettingsSidebar: View {
               .accessibilityHidden(true)
           }
         }
-        Capsule()
-          .fill(Color.white.opacity(0.14))
-          .frame(height: 3)
-          .overlay(alignment: .leading) {
-            GeometryReader { geo in
-              // Monochrome, not the accent: an accent bar on every row made
-              // the sidebar read as competing highlights rather than one
-              // selection plus some levels.
-              //
-              // Explicit rather than `.primary`: an unselected row dims its own
-              // text, and inheriting that put the fill one step off the track,
-              // so a full bar stopped reading as full.
-              Capsule()
-                .fill(SettingsTheme.titleColor)
-                .frame(width: geo.size.width * min(max(controller.brightness, 0), 1))
-            }
-          }
-          .accessibilityHidden(true)
+        SettingsBrightnessBar(fraction: controller.brightness)
       }
     }
   }

@@ -55,6 +55,7 @@ struct CombinedSliderRow: View {
       snapsToStops: snapsToStops,
       showsPercent: showsPercent
     )
+    .accessibilityHint("Shows the average brightness. Adjust to set all included displays to the same level.")
   }
 }
 

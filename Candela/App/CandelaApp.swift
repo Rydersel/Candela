@@ -26,6 +26,7 @@ struct CandelaApp: App {
         .environment(statusItemController.model)
         .environment(statusItemController.settingsActions)
         .environment(statusItemController.updaterModel)
+        .environment(statusItemController.updaterModel.reminder)
     }
     // A `Settings` scene sizes to its content and refuses to resize by default,
     // which pinned the window to whichever pane it opened on (a hard 900x512,

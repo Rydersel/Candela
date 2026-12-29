@@ -2265,6 +2265,36 @@ struct BuiltInRoleTests {
     #expect(h.store.values.isEmpty)
   }
 
+  @Test func builtInWakeRefreshRetiresThePreviousPoll() async {
+    let panel = NativeFreshnessPanel(at: 0.75)
+    let controller = panel.controller
+    controller.setBrightness(0.5)
+    await controller.waitForPendingWrites()
+    let queued = controller.expectedNative().generation
+
+    // Wake keeps this controller. Returning to 0.5 after the refresh must
+    // count as a real external change, even though it was our last write.
+    panel.hardware.withLock { $0.value = 0.75 }
+    await controller.refreshFromHardware()
+    #expect(controller.expectedNative().value == 0.75)
+    #expect(controller.adoptExternal(0.25, generation: queued) == 0)
+    #expect(controller.brightness == 0.75)
+    #expect(controller.adoptExternal(0.5, generation: controller.expectedNative().generation) < 0)
+  }
+
+  @Test func builtInRefreshWaitsForAnOpenEpoch() async {
+    let panel = NativeFreshnessPanel(at: 0.75)
+    let controller = panel.controller
+    controller.setEpochProvider({ 1 }, isCurrent: { _ in false })
+    panel.hardware.withLock { $0.value = 0.25 }
+    await controller.refreshFromHardware()
+    #expect(controller.brightness == 0.75)
+
+    controller.setEpochProvider({ 2 }, isCurrent: { _ in true })
+    await controller.refreshFromHardware()
+    #expect(controller.brightness == 0.25)
+  }
+
   /// The poller gate is constitutively true for the built-in role: no HDR settle
   /// machinery ever runs, and the native path is always active.
   @Test func builtInIsNativeActiveConstitutively() async {

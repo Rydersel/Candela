@@ -8,6 +8,61 @@ import Testing
 /// scroll-wheel delivery during real menu tracking remains an interactive check.
 @Suite("Panel sizing") @MainActor
 struct PanelSizingTests {
+  @Test func profilesReplaceTheDisplayListAndReturnAtTheOriginalSize() async throws {
+    let discovery = ScriptedDiscovery([(id: 7, key: "profile-sizing", name: "Studio")])
+    let model = AppModel(
+      shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(), audioDevices: FakeAudio(),
+      profiles: ProfileLibrary(defaults: InMemoryDefaults()),
+      discoverDisplays: { discovery.discover($0) })
+    await model.refresh()
+    EnhancedAccessibility.enable()
+    defer { EnhancedAccessibility.disable() }
+    let host = PanelHostingView(rootView: PanelRoot(model: model, updater: nil, maximumHeight: 350))
+    host.configureDisclosures()
+    host.setFrameSize(host.fittingSize)
+    let window = mount(host)
+    defer { window.contentView = nil; window.close() }
+    try await Task.sleep(for: .milliseconds(150))
+    let first = try #require(accessibilityNodes(host).first {
+      ($0.object.accessibilityLabel?() ?? nil) == "Profiles"
+    })
+    #expect(first.inScrollArea)
+    #expect((first.object as? NSAccessibilityElementProtocol).flatMap {
+      ($0 as AnyObject).accessibilityValue() as? String
+    } == "Save current…")
+    let original = host.fittingSize
+    let name = String(repeating: "W", count: 48)
+    for title in [name] + (1...8).map({ "Setup \($0)" }) {
+      try model.profiles.save(name: title, keys: ["profile-sizing"], sources: [
+        ProfileSource(key: "profile-sizing", name: "Studio", level: 54, visible: true, reason: nil),
+      ])
+    }
+    for label in ["Profiles", "Back", "Profiles", "Back"] {
+      try await Task.sleep(for: .milliseconds(100))
+      let button = try #require(accessibilityNodes(host).first {
+        ($0.object.accessibilityLabel?() ?? nil) == label
+      })
+      #expect(button.object.accessibilityPerformPress?() == true)
+      try await Task.sleep(for: .milliseconds(150))
+      host.layoutSubtreeIfNeeded()
+      let nodes = accessibilityNodes(host)
+      let labels = Self.labels(nodes)
+      #expect(host.fittingSize.width == 280)
+      #expect(host.fittingSize.height <= 350)
+      if label == "Profiles" {
+        #expect(labels.contains("Apply \(name)"))
+        #expect(!labels.contains("Studio brightness"))
+        for title in ["Back", "Save Current Settings…", "Manage Profiles…"] {
+          #expect(nodes.contains { !$0.inScrollArea && ($0.object.accessibilityLabel?() ?? nil) == title })
+        }
+      } else {
+        #expect(labels.contains("Studio brightness"))
+        #expect(labels.contains("Quit"))
+        #expect(host.fittingSize == original)
+      }
+    }
+  }
+
   @Test(arguments: [false, true])
   func returningToNaturalHeightKeepsTheDisplayContentMounted(scrolled: Bool) async throws {
     let model = await populatedModel()

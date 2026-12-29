@@ -55,6 +55,7 @@ final class ShortcutManager {
     // Registration must match the persisted modes from the first launch
     // onward, not only after the pane is visited.
     Self.syncRegistration()
+    model.profiles.shortcuts.restore(in: model)
   }
 
   /// Shortcut names whose registration follows `keyboardBrightness`.

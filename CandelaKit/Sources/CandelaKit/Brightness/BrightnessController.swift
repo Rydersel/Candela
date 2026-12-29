@@ -100,6 +100,13 @@ public enum HDRWriteWindow: Sendable, Equatable {
 public final class BrightnessController: PendingWireDraining {
   public private(set) var brightness: Double = 1.0
 
+  /// Counts explicit slider intents, including a software-only gesture back to
+  /// the same value. Those gestures never advance the hardware submission mark.
+  @ObservationIgnored public private(set) var brightnessRevision: UInt64 = 0
+  /// A fresh accepted sample can clear a previous unverified profile result
+  /// even when the slider is already at the observed percentage.
+  @ObservationIgnored public private(set) var brightnessSample: UInt64 = 0
+
   /// The maximum a panel is assumed to accept until it reports one of its own (fork
   /// parity). Named rather than repeated, because a reset that drifted from the
   /// initial value would put a display into a state no freshly discovered display
@@ -312,6 +319,7 @@ public final class BrightnessController: PendingWireDraining {
   /// In-memory only, deliberately not pref-persisted like the fork's: a fresh
   /// controller always applies its first value.
   @ObservationIgnored private var lastAppliedSw: Double?
+  @ObservationIgnored private var softwareWriteFailed = false
 
   /// The 0…1 brightness portion this controller last SUBMITTED on the DDC leg,
   /// before tuning maps it onto the register, or nil while it has never driven
@@ -394,6 +402,7 @@ public final class BrightnessController: PendingWireDraining {
   private struct EchoState: Sendable {
     var value: Double?
     var generation: UInt64 = 0
+    var nativeWrite: UInt64 = 0
     var nativeActive = false
     var converging = false
   }
@@ -417,6 +426,7 @@ public final class BrightnessController: PendingWireDraining {
   /// stale rollback through, clobbering the transition that owns the state. Bumped by
   /// every transition start (`beginHDRTransition`).
   @ObservationIgnored private var hdrTransitionGeneration: UInt64 = 0
+  public var profileHDRRevision: UInt64 { hdrTransitionGeneration }
   /// Init-time HDR cache refresh; tests await it before priming so two
   /// refreshes can't interleave and double-run the restore-latch clearing.
   @ObservationIgnored private(set) var initialHDRRefresh: Task<Void, Never>?
@@ -473,7 +483,10 @@ public final class BrightnessController: PendingWireDraining {
       // macOS owns built-in brightness across launches, and a shared init would park
       // a MacBook panel at s every launch. Seed from a live native read instead
       // (fallback 1.0); never write the store.
-      brightness = Double(min(max(backends.readNative?(displayID) ?? 1.0, 0), 1))
+      if let value = backends.readNative?(displayID) {
+        brightness = Double(min(max(value, 0), 1))
+        brightnessSample &+= 1
+      }
     } else {
       // Migration + first-run.
       let s = DimmingMath.switchingValue(fromPoint: prefs.combinedSwitchingPoint)
@@ -542,9 +555,11 @@ public final class BrightnessController: PendingWireDraining {
       // The built-in panel has no DDC wire, so the native read is the only truth
       // (fork: `AppleDisplay.getAppleBrightness`). Publish only; no store, because
       // macOS owns built-in brightness across launches.
-      if let value = backends.readNative?(displayID) {
-        brightness = Double(min(max(value, 0), 1))
-      }
+      // A wake refresh reuses this controller. Its previous echo must not
+      // hide a later move back to the pre-wake brightness.
+      guard let value = settledNativeRead() else { return }
+      invalidateStaleNativeTarget(observed: value)
+      publishNativeRead(value)
       return
     }
     // Under the native path the DDC brightness register is locked by the
@@ -630,13 +645,18 @@ public final class BrightnessController: PendingWireDraining {
       return
     }
     guard canAdopt() else { return }
+    adoptDDCReading(result.current, maximum: result.max, tuning: tuning)
+  }
+
+  private func adoptDDCReading(_ current: UInt16, maximum: UInt16, tuning: CommandTuning) {
+    brightnessSample &+= 1
     // Read mirrors write (fork convDDCToValue): un-apply curve and invert through
     // the same tuning, or a tuned readable panel adopts a corrupted brightness at
     // every launch.
     let raw = DimmingMath.ddcToValue(
-      result.current,
+      current,
       minDDC: Double(tuning.minDDCOverride),
-      maxDDC: Double(tuning.effectiveMaxDDC(readMax: Int(result.max))),
+      maxDDC: Double(tuning.effectiveMaxDDC(readMax: Int(maximum))),
       curve: tuning.curveMultiplier,
       invert: tuning.invert
     )
@@ -674,11 +694,110 @@ public final class BrightnessController: PendingWireDraining {
   /// drains on the global executor. The software leg runs inline right here, and that
   /// immediacy is the drag-smoothness payoff of software dimming.
   public func setBrightness(_ value: Double) {
+    setBrightness(value, persistImmediately: true)
+  }
+
+  private func setBrightness(_ value: Double, persistImmediately: Bool) {
+    brightnessRevision &+= 1
     discardQuitHandback()
     let clamped = min(max(value, 0), 1)
     brightness = clamped
     applyPaths()
-    persist(clamped)
+    if persistImmediately { persist(clamped) }
+  }
+
+  // MARK: - Discrete brightness changes
+
+  /// Retain the mapping alongside a reversible operation. A change to the
+  /// curve, switching point or wire scale can invalidate both endpoints.
+  public struct ProfileMapping: Equatable, Sendable {
+    public let path: BrightnessPath
+    public let tuning: CommandTuning
+    public let maximum: Int
+    public let readsEnabled: Bool
+    fileprivate let allowZero: Bool
+  }
+
+  public var profileMapping: ProfileMapping {
+    let tuning = prefs.tuning(for: .brightness)
+    return ProfileMapping(
+      path: BrightnessPathPolicy.path(pathInputs(tuning: tuning)), tuning: tuning,
+      maximum: tuning.effectiveMaxDDC(readMax: Int(maxDDCValue)),
+      readsEnabled: prefs.pollingTries > 0, allowZero: prefs.allowZeroSwBrightness)
+  }
+
+  public var hasPendingBrightnessWrite: Bool {
+    issuedGeneration > coalescer.completedThrough() || heldSoftwareLeg != nil
+  }
+
+  /// A restored preference alone is not a sample. Use existing controller
+  /// evidence for matching, without touching the display or polling the wire.
+  public var profileBrightnessKnown: Bool {
+    guard !hasPendingBrightnessWrite, !lastApplyFailed(), !isConvergingFromExternal() else { return false }
+    switch brightnessPath {
+    case .unavailable: return false
+    case .software, .softwareOnly: return lastAppliedSw != nil
+    case .combined where softwareWriteFailed: return false
+    case .combined, .hardware, .native:
+      return brightnessSample != 0 || brightnessRevision > 0 || lastAppliedTarget() != nil
+    }
+  }
+
+  /// No installed shade means full software brightness. A backend that
+  /// rejected a request leaves its value unknown, even after the wire settles.
+  public var profileSoftwareValue: Double? { softwareWriteFailed ? nil : (lastAppliedSw ?? 1) }
+
+  public var hasTemporaryDim: Bool { temporaryDimFactor != nil || prefs.temporaryDimEngaged }
+
+  public func readNativeBrightness() -> Float? { backends.readNative?(displayID) }
+
+  /// A rejected request can leave a software dim over a hardware-band value.
+  /// Use the normal adoption path without a second read or a recovery write.
+  public func reconcileProfileDDC(_ current: UInt16) {
+    resetWriteMemo()
+    adoptDDCReading(current, maximum: maxDDCValue, tuning: prefs.tuning(for: .brightness))
+  }
+
+  /// Bypass the last successful write memo after a fresh read disagrees, and
+  /// leave the saved restore value alone until the caller verifies the result.
+  public func submitProfileBrightness(_ value: Double) -> Bool {
+    resetWriteMemo()
+    setBrightness(value, persistImmediately: false)
+    switch brightnessPath {
+    case .native, .hardware: return true
+    case .unavailable: return false
+    case .combined, .software, .softwareOnly: return lastAppliedSw != nil
+    }
+  }
+
+  /// Undo just the inline software leg of a failed combined submission. The
+  /// caller must still own the slider and both legs. Never retry the register.
+  public func discardProfileBrightness(_ previous: Double, software: Double?) {
+    publishProfileBrightness(previous)
+    if case .combined = brightnessPath, let software, lastAppliedSw != nil {
+      applySoftware(software)
+    }
+  }
+
+  /// Publish an inspected or verified value without another wire transaction.
+  public func adoptProfileBrightness(_ value: Double) {
+    if brightness != value || lastApplyFailed() { resetWriteMemo() }
+    publishProfileBrightness(value)
+    brightnessSample &+= 1
+    persist(value)
+  }
+
+  private func publishProfileBrightness(_ value: Double) {
+    if brightness != value {
+      brightness = value
+      if usesNative {
+        echo.withLock { state in
+          state.value = value
+          state.generation &+= 1
+          state.converging = false
+        }
+      }
+    }
   }
 
   //  Copyright © MonitorControl. @JoniVR, @theOneyouseek, @waydabber and others
@@ -711,10 +830,16 @@ public final class BrightnessController: PendingWireDraining {
   /// Shared with the poller's echo discard: both measure the same quantization noise.
   private static let nativeReadNoise = BrightnessPoller.defaultTolerance
 
-  /// The guarded native read both freshness routes take. Nil means there is nothing
-  /// to publish: no read is trustworthy right now, or published state already agrees
-  /// with the glass.
-  private func freshNativeRead() -> Double? {
+  /// After a poll or refresh the next key's live read can already agree with
+  /// the slider. A step back to our last write must still reach the display.
+  private func invalidateStaleNativeTarget(observed: Double) {
+    guard case let .native(target) = coalescer.lastAppliedTarget(),
+          abs(observed - Double(target)) > Self.nativeReadNoise else { return }
+    coalescer.resetDuplicateState()
+  }
+
+  /// A refresh, key press or surface opening can race an outstanding native write.
+  private func settledNativeRead() -> Double? {
     // Under a temporary dim the read is our own write; folding it in corrupts what
     // `endTemporaryDim` restores.
     guard isNativeActive(), temporaryDimFactor == nil, !prefs.temporaryDimEngaged else { return nil }
@@ -725,8 +850,14 @@ public final class BrightnessController: PendingWireDraining {
     // has not moved yet, so reading here would snap published state back to the
     // value the previous press just left and the repeat would re-step from it.
     guard issuedGeneration <= coalescer.completedThrough() else { return nil }
-    guard let read = backends.readNative?(displayID) else { return nil }
-    let clamped = min(max(Double(read), 0), 1)
+    guard let read = backends.readNative?(displayID), (0...1).contains(read) else { return nil }
+    brightnessSample &+= 1
+    return Double(read)
+  }
+
+  /// Keys and surfaces only need to adopt a change above the noise floor.
+  private func freshNativeRead() -> Double? {
+    guard let clamped = settledNativeRead() else { return nil }
     guard abs(clamped - brightness) > Self.nativeReadNoise else { return nil }
     // The display moved outside our write path. A step back to the last successful
     // target must reach hardware, even if a surface adopts this read before the key.
@@ -740,10 +871,14 @@ public final class BrightnessController: PendingWireDraining {
   /// DDC wire. No persist: the `step()` that follows writes the final value.
   public func syncFromNativeBeforeStep() {
     guard let clamped = freshNativeRead() else { return }
-    brightness = clamped
-    // Retire any adoption queued from an earlier poll tick; it describes an older read.
+    publishNativeRead(clamped)
+  }
+
+  /// A fresh snapshot supersedes queued poll results and any unfinished easing.
+  private func publishNativeRead(_ value: Double) {
+    brightness = value
     echo.withLock { state in
-      state.value = clamped
+      state.value = value
       state.generation &+= 1
       state.converging = false
     }
@@ -771,14 +906,8 @@ public final class BrightnessController: PendingWireDraining {
     guard !isConvergingFromExternal() else { return 0 }
     guard let clamped = freshNativeRead() else { return 0 }
     let previous = brightness
-    brightness = clamped
+    publishNativeRead(clamped)
     persist(clamped)
-    // Retire any adoption queued from an earlier poll tick; it describes an older read.
-    echo.withLock { state in
-      state.value = clamped
-      state.generation &+= 1
-      state.converging = false
-    }
     return clamped - previous
   }
 
@@ -814,14 +943,7 @@ public final class BrightnessController: PendingWireDraining {
     switch BrightnessPathPolicy.path(pathInputs(tuning: tuning)) {
     case .native:
       guard delivery.writesRegister else { return nil }
-      // Local native-leg write: record the expected echo at call time and invalidate
-      // any queued adoption.
-      echo.withLock { state in
-        state.value = value
-        state.generation += 1
-        state.converging = false
-      }
-      submitHardware(.native(Float(value)), applier: backends.applierNative)
+      submitNative(value)
       return nil
 
     case .software:
@@ -923,6 +1045,17 @@ public final class BrightnessController: PendingWireDraining {
         readRegister: tuning.remapCodes.first ?? VCP.brightness, recordSuccess: recordQuitSuccess)
     } else { writer }
     return DDCCommandApplier(writer: wire, command: VCP.brightness, remapCodes: tuning.remapCodes)
+  }
+
+  private func submitNative(_ value: Double) {
+    let generation = issuedGeneration + 1
+    echo.withLock { state in
+      state.nativeWrite = generation
+      state.value = value
+      state.generation += 1
+      state.converging = false
+    }
+    submitHardware(.native(Float(value)), applier: backends.applierNative)
   }
 
   private func submitHardware(
@@ -1147,6 +1280,7 @@ public final class BrightnessController: PendingWireDraining {
     } else {
       landed = true
     }
+    softwareWriteFailed = !landed
     if landed {
       lastAppliedSw = sw
     } else {
@@ -1181,6 +1315,7 @@ public final class BrightnessController: PendingWireDraining {
       writeGammaScale(1.0, using: gamma, enforcerOn: drawable)
     }
     lastAppliedSw = nil
+    softwareWriteFailed = false
   }
 
   /// Every door INTO the native path ends by re-submitting the published value on
@@ -1913,6 +2048,7 @@ public final class BrightnessController: PendingWireDraining {
     guard current == generation else { return 0 }
     let previous = brightness
     let clamped = min(max(value, 0), 1)
+    invalidateStaleNativeTarget(observed: clamped)
     let diff = clamped - brightness
     let eased: Double
     let snapped: Bool
@@ -1927,6 +2063,7 @@ public final class BrightnessController: PendingWireDraining {
       snapped = false
     }
     brightness = eased
+    brightnessSample &+= 1
     // DIVERGENCE: the fork persists the raw read; Candela persists the eased value
     // so published and stored state never diverge.
     persist(eased)
@@ -1943,6 +2080,15 @@ public final class BrightnessController: PendingWireDraining {
   /// back to `adoptExternal`.
   public nonisolated func expectedNative() -> (value: Double?, generation: UInt64) {
     echo.withLock { ($0.value, $0.generation) }
+  }
+
+  /// The new echo is visible before the write reaches hardware. A poll in
+  /// that gap would tag the old level with the new generation and sync it
+  /// to other displays, even if its callback runs after the write completes.
+  public nonisolated func canPollNative(generation: UInt64) -> Bool {
+    let slot = echo.withLock { $0 }
+    return slot.generation == generation && (role == .builtIn || slot.nativeActive)
+      && slot.nativeWrite <= coalescer.completedThrough()
   }
 
   /// Poller gate: true only when the native path is active AND any HDR settle window
@@ -1966,21 +2112,25 @@ public final class BrightnessController: PendingWireDraining {
 
   public func submissionMark() -> UInt64 { issuedGeneration &- retriedSubmissions }
 
-  public func drainPendingWrites() async -> Bool {
+  /// A wake restore belongs to one connection. If it misses that connection,
+  /// leave the marker for rediscovery instead of retrying on a different epoch.
+  public func waitForAppliedWrites() async -> Bool {
     // SNAPSHOT, never a re-read: `appliedThrough` is a suspension, and anything
     // submitted while it runs (a poller fan-out, a key, a dimming step) would
     // otherwise be compared against a generation nothing ever waited on. That
     // reads as a failure, retries a write that was never owed, and hands the
     // settle loop a false reason to decline the restore.
-    let first = issuedGeneration
-    await coalescer.waitUntilCompleted(through: first)
-    if await coalescer.appliedThrough() >= first { return true }
+    let generation = issuedGeneration
+    await coalescer.waitUntilCompleted(through: generation)
+    return await coalescer.appliedThrough() >= generation
+  }
+
+  public func drainPendingWrites() async -> Bool {
+    if await waitForAppliedWrites() { return true }
     guard let target = lastSubmittedTarget else { return false }
     retriedSubmissions &+= 1
     resubmit(target)
-    let second = issuedGeneration
-    await coalescer.waitUntilCompleted(through: second)
-    return await coalescer.appliedThrough() >= second
+    return await waitForAppliedWrites()
   }
 
   /// Re-issues a target the queue completed without applying, with the applier
@@ -1994,8 +2144,8 @@ public final class BrightnessController: PendingWireDraining {
     switch target {
     case .ddc:
       submitHardware(target, applier: brightnessApplier(tuning: prefs.tuning(for: .brightness)))
-    case .native:
-      submitHardware(target, applier: backends.applierNative)
+    case let .native(value):
+      submitNative(Double(value))
     }
   }
 
@@ -2051,6 +2201,7 @@ public final class BrightnessController: PendingWireDraining {
     self.writer = writer
     if panelIdentity != boundPanelIdentity {
       boundPanelIdentity = panelIdentity
+      brightnessSample = 0
       maxDDCValue = Self.assumedMaxDDC
       didReadMaxDDC = false
       readEvidence = .notAttempted
@@ -2215,7 +2366,14 @@ public final class BrightnessController: PendingWireDraining {
     temporaryDimFactor = nil
     lastAppliedSw = nil
     coalescer.resetDuplicateState()
+    let epoch = epochProvider()
+    let before = issuedGeneration
     applyPaths()
+    // Wake lifts the dim before the display manager reopens the wire. A
+    // register submission in that window completes without being applied.
+    // Keep blocking readback until rediscovery can restore the user's value.
+    // A software-only lift has already run inline and needs no wire.
+    guard issuedGeneration == before || isEpochCurrent(epoch) else { return }
     // After the submit, never before: clearing first widens the window where a
     // crash looks clean while the register is still down.
     //
@@ -2413,6 +2571,7 @@ public final class BrightnessController: PendingWireDraining {
   /// in one place rather than at each hold's resume.
   private func supersedeHeldSoftwareLeg() {
     softwareLegToken &+= 1
+    heldSoftwareLeg = nil
   }
 
   /// Hands the brightness register back at full range when the newly selected path

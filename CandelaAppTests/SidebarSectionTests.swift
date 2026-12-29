@@ -1,8 +1,8 @@
 import Testing
 
 // The sidebar's section structure, which is the ONE source of render
-// order: the sidebar draws from it, and ⌘1-⌘9 index the same flattened list
-// through `SettingsRegistry.panes`. Pinned here because the order is a product
+// order. Checkup keeps its shortcut to the top of Health.
+// Pinned here because the order is a product
 // decision that a screenshot cannot defend and a compiler cannot check:
 // `PaneID.allCases` says nothing about order.
 @Suite("Sidebar sections")
@@ -12,8 +12,8 @@ struct SidebarSectionTests {
     #expect(
       SettingsRegistry.paneOrder == [
         .general,
-        .health, .protection, .oledCare, .checkup,
-        .menuBar, .keyboard, .arrangement, .virtualDisplays,
+        .health, .protection, .oledCare,
+        .menuBar, .keyboard, .arrangement, .virtualDisplays, .automation, .profiles,
         .about,
       ])
   }
@@ -22,13 +22,24 @@ struct SidebarSectionTests {
     #expect(SettingsRegistry.panes.map(\.id) == SettingsRegistry.paneOrder)
   }
 
-  /// A pane missing from every section is a pane with no sidebar row and no
-  /// keyboard shortcut, reachable only by a debug route; a pane in two sections
-  /// draws twice and takes two shortcut slots. Neither fails to compile.
-  @Test func everyPaneAppearsExactlyOnce() {
+  @Test func profilesUsesTheSameLabelAndGlyphAsTheMenuBar() {
+    let descriptor = SettingsRegistry.descriptor(for: .profiles)
+    #expect(descriptor.title == "Profiles")
+    #expect(descriptor.symbol == "square.3.layers.3d")
+  }
+
+  @Test func everyDestinationHasExactlyOneSidebarRow() {
     let order = SettingsRegistry.paneOrder
-    #expect(Set(order) == Set(PaneID.allCases))
-    #expect(order.count == PaneID.allCases.count)
+    #expect(Set(order) == Set(PaneID.allCases.map(\.sidebarPane)))
+    #expect(order.count == Set(order).count)
+    #expect(PaneID.checkup.sidebarPane == .health)
+  }
+
+  @Test func checkupKeepsCommandFiveAndControlShortcutsStayPut() {
+    #expect(SettingsRegistry.shortcutOrder == [
+      .general, .health, .protection, .oledCare, .checkup,
+      .menuBar, .keyboard, .arrangement, .virtualDisplays,
+    ])
   }
 
   @Test func onlyTheCareAndControlsSectionsAreLabelled() {
@@ -53,11 +64,11 @@ struct SidebarSectionTests {
   @Test(arguments: [
     (PaneID.health, "Health", "waveform.path.ecg"),
     (PaneID.protection, "Protection", "shield"),
-    (PaneID.checkup, "Checkup", "checkmark.seal"),
+    (PaneID.checkup, "Health", "waveform.path.ecg"),
   ])
   func theCarePanesAreDescribed(id: PaneID, title: String, symbol: String) {
     let descriptor = SettingsRegistry.descriptor(for: id)
-    #expect(descriptor.id == id)
+    #expect(descriptor.id == id.sidebarPane)
     #expect(descriptor.title == title)
     #expect(descriptor.symbol == symbol)
   }

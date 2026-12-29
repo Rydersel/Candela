@@ -3,6 +3,50 @@ import Testing
 
 @Suite("CoreGraphics current mode reads")
 struct CoreGraphicsCurrentModeTests {
+  private func mode(
+    id: Int32 = 178, width: Int = 1440, height: Int = 2560,
+    pixelWidth: Int = 2880, pixelHeight: Int = 5120, hz: Double = 60,
+    native: Bool = true, source: ModeProvenance = .coreGraphics
+  ) -> DisplayMode {
+    DisplayMode(ioModeID: id, logicalWidth: width, logicalHeight: height, pixelWidth: pixelWidth,
+                pixelHeight: pixelHeight, refreshHz: hz, isNative: native, provenance: source)
+  }
+
+  @Test func onlyAnExactPublishedReadCanSkipEnumeration() {
+    let live = mode()
+    let hints = [
+      live, mode(id: 181), mode(width: 1441), mode(height: 2561),
+      mode(pixelWidth: 2881), mode(pixelHeight: 5121), mode(hz: 59.9),
+      mode(native: false), mode(source: .coreGraphicsServices), mode(source: .synthesized),
+    ]
+    for hint in hints {
+      var reads = 0
+      var scans = 0
+      func enumerate() -> [DisplayMode] {
+        scans += 1
+        return [live]
+      }
+      let current = CoreGraphicsDisplayConfigurator.resolveCurrent(
+        read: { reads += 1; return live }, reusing: hint, in: enumerate())
+      #expect(current == live)
+      #expect(reads == 1)
+      #expect(scans == (hint == live ? 0 : 1))
+    }
+  }
+
+  @Test func cachedModeNeverReplacesAnUnreadableLiveMode() {
+    let cached = mode()
+    var scans = 0
+    func enumerate() -> [DisplayMode] {
+      scans += 1
+      return [cached]
+    }
+    let current = CoreGraphicsDisplayConfigurator.resolveCurrent(
+      read: { nil }, reusing: cached, in: enumerate())
+    #expect(current == nil)
+    #expect(scans == 0)
+  }
+
   @Test("An unreadable current mode returns without enumerating modes")
   func unreadableCurrentSkipsEnumeration() {
     var reads = 0
@@ -56,6 +100,7 @@ struct CoreGraphicsCurrentModeTests {
         events.append("read")
         return live
       },
+      reusing: survivor,
       in: enumerate()
     )
 

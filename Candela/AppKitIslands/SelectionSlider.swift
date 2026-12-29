@@ -12,6 +12,7 @@ struct SelectionSlider: NSViewRepresentable {
   let stopCount: Int
   let accessibilityLabel: String
   let valueDescription: (Double) -> String
+  var isContinuous = true
   @Environment(\.isEnabled) private var isEnabled
 
   func makeNSView(context: Context) -> Control {
@@ -21,7 +22,6 @@ struct SelectionSlider: NSViewRepresentable {
     slider.maxValue = Double(stopCount - 1)
     slider.numberOfTickMarks = stopCount
     slider.allowsTickMarkValuesOnly = true
-    slider.isContinuous = true
     slider.target = context.coordinator
     slider.action = #selector(Coordinator.changed(_:))
     slider.didSelect = { [weak coordinator = context.coordinator] slider in
@@ -32,6 +32,9 @@ struct SelectionSlider: NSViewRepresentable {
 
   func updateNSView(_ slider: Control, context: Context) {
     context.coordinator.selection = $value
+    slider.maxValue = Double(stopCount - 1)
+    slider.numberOfTickMarks = stopCount
+    slider.isContinuous = isContinuous
     slider.doubleValue = value
     slider.isEnabled = isEnabled
     let spoken = valueDescription(value)
@@ -53,8 +56,9 @@ struct SelectionSlider: NSViewRepresentable {
   final class Control: NSSlider {
     var didSelect: ((NSSlider) -> Void)?
     override func mouseDown(with event: NSEvent) {
+      let previous = doubleValue
       super.mouseDown(with: event)
-      guard isEnabled else { return }
+      guard isEnabled, isContinuous || previous == doubleValue else { return }
       didSelect?(self)
     }
   }

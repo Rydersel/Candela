@@ -4,10 +4,11 @@ import AppKit
 @preconcurrency import ApplicationServices
 import CandelaKit
 import CoreGraphics
+import ServiceManagement
 
 /// A small panel docked inside the bottom edge of the System Settings window
-/// while the person grants a permission, offering a copy of Candela's list row
-/// to drag into the list.
+/// while the person grants a permission, with instructions and a draggable
+/// Candela row for lists that accept one.
 ///
 /// It reads only window bounds (no permission needed; titles would need Screen
 /// Recording), never anything inside System Settings, and never clicks there:
@@ -29,7 +30,9 @@ final class PermissionGuide {
   private var settingsSeen = false
   private var lastSettingsWindow: CGRect?
   private var lineOnly = false
+  private var startsHold = true
   private(set) var lineField: NSTextField?
+  private var onFinish: (@MainActor (Bool) -> Void)?
   private var observers: [any NSObjectProtocol] = []
 
   enum Cadence {
@@ -54,6 +57,7 @@ final class PermissionGuide {
   var isRowShown: Bool { row != nil }
 
   var openURL: (URL) -> Void
+  var openLoginItems: () -> Void
   /// Front to back, as `PermissionGuideGeometry.settingsWindowBounds` requires.
   var windowList: () -> [[String: Any]]
   var settingsPID: () -> pid_t?
@@ -80,6 +84,7 @@ final class PermissionGuide {
 
   init() {
     openURL = { NSWorkspace.shared.open($0) }
+    openLoginItems = SMAppService.openSystemSettingsLoginItems
     windowList = {
       CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         as? [[String: Any]] ?? []
@@ -93,6 +98,7 @@ final class PermissionGuide {
       switch pane {
       case .accessibility: AXIsProcessTrustedWithOptions(nil)
       case .screenRecording: CGPreflightScreenCaptureAccess()
+      case .backgroundActivity: LidSleepController.helperService.status == .enabled
       }
     }
     requestSystemPrompt = { pane in
@@ -103,6 +109,7 @@ final class PermissionGuide {
         _ = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
       case .screenRecording:
         _ = CGRequestScreenCaptureAccess()
+      case .backgroundActivity: break
       }
     }
   }
@@ -121,12 +128,19 @@ final class PermissionGuide {
   /// Opens the pane and starts tracking; a second call retargets the one guide.
   /// `requestFirst` supports lists that require a system request before an app
   /// can be added, with switch-only instructions in place of the drag row.
-  func show(_ pane: PermissionPane, requestFirst: Bool = false) {
+  func show(_ pane: PermissionPane, requestFirst: Bool = false, startsHold: Bool = true, onFinish: (@MainActor (Bool) -> Void)? = nil) {
+    if showing != pane { self.onFinish?(false) }
+    self.startsHold = startsHold
+    self.onFinish = onFinish
     showing = pane
     tickCount = 0
-    lineOnly = requestFirst
-    if requestFirst { requestSystemPrompt(pane) }
-    openURL(pane.deepLink)
+    lineOnly = requestFirst || pane == .backgroundActivity
+    if pane == .backgroundActivity {
+      openLoginItems()
+    } else {
+      if requestFirst { requestSystemPrompt(pane) }
+      openURL(pane.deepLink)
+    }
     buildContent()
     // A visible retarget changes the height; waiting for the next tick shows
     // one frame at the old frame.
@@ -134,12 +148,15 @@ final class PermissionGuide {
     if timer == nil { startTracking() }
   }
 
-  func close() {
+  func close(granted: Bool = false) {
+    let finish = onFinish
+    onFinish = nil
     stopTracking()
     showing = nil
     settingsSeen = false
     lastSettingsWindow = nil
     setPanelShown(false)
+    finish?(granted)
   }
 
   /// One tracking step. Grant is checked before visibility so the guide closes
@@ -151,7 +168,7 @@ final class PermissionGuide {
     guard let pane = showing else { return }
     defer { tickCount &+= 1 }
     if cadence != .following || tickCount % Self.ticksPerGrantRead == 0, isGranted(pane) {
-      close()
+      close(granted: true)
       onGranted(pane)
       return
     }
@@ -204,11 +221,19 @@ final class PermissionGuide {
   /// After a drop, macOS 27.2 adds Candela already switched on (measured), so
   /// the line never asks for the switch; Screen Recording then offers Quit &
   /// Reopen.
-  static func line(for pane: PermissionPane, lineOnly: Bool) -> String {
-    if lineOnly { return "Switch Candela on in the list above." }
+  static func line(for pane: PermissionPane, lineOnly: Bool, startsHold: Bool = true) -> String {
     switch pane {
-    case .accessibility: return "Drag this row into the list above."
-    case .screenRecording: return "Drag this row into the list above, then choose Quit & Reopen when macOS asks."
+    case .accessibility:
+      return lineOnly ? "Switch Candela on in the list above." : "Drag this row into the list above."
+    case .screenRecording:
+      return lineOnly ? "Switch Candela on in the list above."
+        : "Drag this row into the list above, then choose Quit & Reopen when macOS asks."
+    case .backgroundActivity:
+      let instruction = PermissionPane.currentMacOSMajor >= 27
+        ? "Under Background App Activity, turn on Candela."
+        : "Below Open at Login, turn on Candela in the background apps list."
+      let next = startsHold ? "Keep Awake turns on after approval." : "Return to Candela to allow lid closure for commands."
+      return "\(instruction) \(next)"
     }
   }
 
@@ -363,7 +388,7 @@ final class PermissionGuide {
     let doneInset = PermissionGuideDoneControl.hitPadding
     let capsuleMinX = width - 10 - (doneSize.width - doneInset * 2)
 
-    let line = NSTextField(wrappingLabelWithString: Self.line(for: pane, lineOnly: lineOnly))
+    let line = NSTextField(wrappingLabelWithString: Self.line(for: pane, lineOnly: lineOnly, startsHold: startsHold))
     line.font = Self.lineFont
     line.isSelectable = false
     let lineWidth = max(0, capsuleMinX - 8 - 34)

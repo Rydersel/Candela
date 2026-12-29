@@ -8,7 +8,7 @@ import SwiftUI
 /// is on or a stored comparison exists, so turning measurement off keeps the
 /// score.
 ///
-/// TEMPORARY: delete this file, its `HealthPane` call site and the
+/// TEMPORARY: delete this file, its `OledMeasurements` call site and the
 /// `showModelComparison` key once the comparison-gate verdict is recorded.
 @MainActor
 struct OledModelComparisonSection: View {

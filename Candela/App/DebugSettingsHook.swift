@@ -106,7 +106,8 @@
           return .rejected("unknown pane \(quoted(String(segments[0]))); ids are case-sensitive: \(known)")
         }
         guard segments.count > 1 else {
-          return .resolved(.pane(id), subPage: nil, oledPath: nil, keyboardPath: nil, healthWindowKey: nil)
+          // Legacy pane:checkup captures the same Health page as ⌘5.
+          return .resolved(.pane(id.sidebarPane), subPage: nil, oledPath: nil, keyboardPath: nil, healthWindowKey: nil)
         }
         if id == .keyboard {
           guard segments.count == 2 else {
@@ -151,7 +152,7 @@
           // earlier still ask for it, and "unknown page" would not say where
           // the controls went.
           case "measurement":
-            return .rejected("the OLED Care measurement page retired; its controls are on the Health pane, so use 'pane:health'")
+            return .rejected("Measurement is on the display's OLED Care page. Use 'pane:oledCare/\(targetBody)/display'.")
           default:
             return .rejected("unknown OLED page \(quoted(String(segments[2]))); ids are case-sensitive: display, health")
           }

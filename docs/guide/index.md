@@ -1,44 +1,44 @@
-# Candela guides
+# Candela docs
 
-Most display utilities stop at the slider. These pages cover the parts of
-Candela that keep a record of your display and act on it, the temporary
-controls that put things back on their own, and the escape hatches for
-hardware that misbehaves.
+Start with your first display, automate a job or find out why a control is unavailable.
 
-- [OLED care](oled-care.md). Enrolling a display, the dimming settings, the
-  exposure heat map, panel hours, and what the permission-free path can and
-  cannot see.
-- [Checkup](checkup.md). The panel diagnostic: what it measures, how each
-  claim is graded, the planted control that grades your own eyes, and what the
-  report does not certify.
-- [Everyday controls](everyday-controls.md). Changes that end themselves:
-  keeping a display awake until a set time, pausing OLED dimming without
-  unenrolling, and an optional HDR shortcut.
-- [Resolutions](resolutions.md). The size list, the HiDPI sizes macOS does not
-  list, the in-between sizes Candela renders, and what happens when a size
-  fails.
-- [Arrangement](arrangement.md). Moving display tiles, choosing the main display,
-  confirming changes, and finding saved-setup controls.
-- [Saved display setups](display-setups.md). Remembering rotations and positions,
-  what happens on reconnect, and when a saved setup cannot be restored.
-- [Virtual Displays](virtual-displays.md). Creating another desktop, changing its
-  size, recreating it at launch, and removing it.
-- [Diagnostics](diagnostics.md). What the per-display Diagnostics page reports
-  and how to export it for an issue.
-- [Advanced settings](advanced-settings.md). The knobs that are set with
-  `defaults write` instead of a control, and why they are there.
+## Set up Candela
 
-## Where things live
+1. [Install Candela](installation.md) from the Mac download, with Homebrew or from source.
+2. Open Candela from Applications. Click its menu bar icon and try a brightness slider.
+3. Open **Settings** from the menu bar item. Select a display to check its controls, or open **OLED Care** to set up protection for that screen.
 
-Everything below is in Candela's Settings window (Command-comma, or Settings
-from the menu bar item). The sidebar runs top to bottom: **General** on its
-own, then **Care** (Health, Protection, OLED Care, Checkup), then **Controls**
-(Menu Bar, Keyboard, Arrangement, Virtual Displays), then **About**, and each
-connected display has its own entry below those.
+Grant only the access you need. Accessibility lets Candela handle media keys for external displays. Screen Recording enables measured exposure sampling. Running jobs with the lid closed requires a background helper. You can use the other controls without setting these up.
 
-## What leaves your Mac
+## Look after your displays
 
-Nothing you record. Exposure history, panel hours and checkup reports are
-files on your own disk, and the only way any of them travels is you exporting
-one deliberately. The app makes one network request of its own accord: the
-signed update check.
+- [Everyday controls](everyday-controls.md) covers brightness, timers and HDR shortcuts.
+- [OLED care](oled-care.md) explains dimming, the exposure heat map and panel hours.
+- [Checkup](checkup.md) walks through checking a monitor for defects and reading the report.
+
+## Manage your desk
+
+- [Display profiles](display-profiles.md) save settings for different tasks. Switch with a shortcut or undo the last change.
+- [Resolutions](resolutions.md) covers HiDPI sizes, refresh rates and previews.
+- [Arrangement](arrangement.md) lets you position displays and choose the main one.
+- [Saved layouts](display-setups.md) restore positions and rotations when displays reconnect.
+- [Virtual displays](virtual-displays.md) give you another desktop, including on a headless Mac.
+
+## Automate a job
+
+- [Automation setup](automation.md) covers permissions, closed-lid access and the [AI agent skill](automation.md#install-the-agent-skill).
+- [CLI reference](cli.md) lists commands, permissions and exit codes.
+- [Keep Awake](awake.md) keeps a Mac awake while a command runs.
+- [Display commands](display-cli.md) read and change individual controls.
+- [Profile commands](profile-cli.md) switch multiple displays to a saved setup by name.
+
+## Get help
+
+- [Troubleshooting](troubleshooting.md) starts with the symptom you see.
+- [Diagnostics](diagnostics.md) explains each display’s report and how to share it.
+- [Report a bug](report-a-bug.md) shows what to include and links to the GitHub form.
+- [Advanced settings](advanced-settings.md) covers options available through Terminal.
+
+## What stays on your Mac
+
+Exposure history, panel hours and checkup reports stay on your Mac unless you export and share them. Candela checks for [signed updates](https://candela.fyi/privacy/).

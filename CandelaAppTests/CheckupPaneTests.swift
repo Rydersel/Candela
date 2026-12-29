@@ -247,15 +247,30 @@ struct CheckupPaneTests {
     let model = TestFixtures.appModel()
     let directory = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("checkup-pane-\(UUID().uuidString)", isDirectory: true)
-    let pane = CheckupPane(directory: directory)
+    let pane = HealthPane(directory: directory)
       .environment(model)
       .environment(SettingsActions(model: model))
-      .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .checkup).accent)
+      .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .health).accent)
       .frame(width: SettingsTheme.pageWidth + 64, height: 560)
     let image = ImageRenderer(content: pane).cgImage
     #expect(image != nil)
     #expect((image?.width ?? 0) > 20)
     #expect((image?.height ?? 0) > 20)
+  }
+
+  @Test @MainActor func historyHasOneLabeledDisplayChoiceEvenBeforeTheFirstCheckup() async throws {
+    let model = TestFixtures.appModel(discovery: ScriptedDiscovery([
+      (id: 424_245, key: "checkup-history-left", name: "Left"),
+      (id: 424_246, key: "checkup-history-right", name: "Right"),
+    ]))
+    await model.refresh()
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let pane = Self.hosted(HealthPane(directory: directory)
+      .environment(model)
+      .environment(SettingsActions(model: model)))
+    let labels = Self.labels(pane.elements)
+    #expect(labels.filter { $0 == "Show checkups for" }.count == 1)
+    #expect(labels.contains(CheckupPaneCopy.run))
   }
 
   /// Reachability, which no model-level test can assert: a failed restore is
@@ -274,10 +289,10 @@ struct CheckupPaneTests {
     let directory = URL(fileURLWithPath: NSTemporaryDirectory())
       .appendingPathComponent("checkup-notice-\(UUID().uuidString)", isDirectory: true)
     func pane(_ actions: SettingsActions) -> some View {
-      CheckupPane(directory: directory)
+      HealthPane(directory: directory)
         .environment(model)
         .environment(actions)
-        .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .checkup).accent)
+        .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .health).accent)
     }
     func notice(for key: String) -> SettingsActions {
       let actions = SettingsActions(model: model)
@@ -291,7 +306,11 @@ struct CheckupPaneTests {
     let quiet = Self.hosted(pane(SettingsActions(model: model)))
     // The control: the walk reaches this pane's content either way, so an absent
     // notice below means the pane drew none, not that the walk read nothing.
-    #expect(Self.labels(quiet.elements).contains(CheckupPaneCopy.run))
+    let labels = Self.labels(quiet.elements)
+    #expect(labels.filter { $0 == CheckupPaneCopy.run }.count == 1)
+    #expect(!labels.contains("Overview"))
+    #expect(!labels.contains("Count hours of use"))
+    #expect(labels.contains("Open OLED Care for Checkup Notice Fixture"))
     #expect(!Self.labels(quiet.elements).contains(CheckupPaneCopy.acknowledge))
     #expect(!Self.labels(quiet.elements).contains("Warning"))
 

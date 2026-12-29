@@ -34,7 +34,7 @@ struct KeyboardTargetingPage: View {
     SettingsCardSection(title: "Target Display") {
       SettingRow {
         VStack(alignment: .leading, spacing: 6) {
-          ThemedChoiceRow(label: "Brightness keys affect:", selection: Binding(
+          ThemedChoiceRow(label: "Brightness and contrast keys", selection: Binding(
             get: { prefs.multiKeyboardBrightness },
             set: { setBrightnessTarget($0) }
           )) {
@@ -53,7 +53,7 @@ struct KeyboardTargetingPage: View {
       SettingsCardDivider()
 
       SettingRow(volumeTargetCaption) {
-        ThemedChoiceRow(label: "Volume keys affect:", selection: Binding(
+        ThemedChoiceRow(label: "Volume keys", selection: Binding(
           get: { prefs.multiKeyboardVolume },
           set: { setVolumeTarget($0) }
         )) {

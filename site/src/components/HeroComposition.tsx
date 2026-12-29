@@ -33,10 +33,10 @@ import './HeroComposition.css'
 const STAGE_MAX_PX = 1088
 
 const layers = [
-  { key: 'display', srcSet: `${displayWin384} 384w, ${displayWin640} 640w, ${displayWin960} 960w, ${displayWin} 1280w`, src: displayWin, w: 1280, h: 929, left: 3.7, top: 4, width: 58, priority: true, alt: "A display's own page in Candela's settings: the MAG 341C OLED at 3440 by 1440, 175 Hz, enrolled in OLED Care, with its brightness and volume levels." },
-  { key: 'health', srcSet: `${healthWin384} 384w, ${healthWin640} 640w, ${healthWin960} 960w, ${healthWin} 1280w`, src: healthWin, w: 1280, h: 929, left: 45.2, top: 28.3, width: 51.3, priority: false, alt: 'The Health pane: exposure thumbnails, hours and hottest-area figures for two displays, and the measurement switches.' },
-  { key: 'heatmap', srcSet: `${heatmapWin288} 288w, ${heatmapWin432} 432w, ${heatmapWin} 576w`, src: heatmapWin, w: 576, h: 584, left: 1.2, top: 53.8, width: 25.8, priority: false, alt: 'The Heat Map window for the MAG 341C OLED: where the display has been lit, hottest area 2.4 times the average.' },
-  { key: 'menubar', srcSet: `${menubarWin176} 176w, ${menubarWin264} 264w, ${menubarWin} 352w`, src: menubarWin, w: 352, h: 724, left: 84.5, top: 1, width: 15, priority: false, alt: 'The menu-bar controls: brightness for every display, volume and resolution per display, keep display awake.' },
+  { key: 'display', srcSet: `${displayWin384} 384w, ${displayWin640} 640w, ${displayWin960} 960w, ${displayWin} 1280w`, src: displayWin, w: 1280, h: 930, left: 3.7, top: 4, width: 58, priority: true, alt: "A display's own page in Candela's settings: the MAG 341C OLED at 3440 by 1440, 60 Hz, enrolled in OLED Care, with its brightness and volume levels." },
+  { key: 'health', srcSet: `${healthWin384} 384w, ${healthWin640} 640w, ${healthWin960} 960w, ${healthWin} 1280w`, src: healthWin, w: 1280, h: 930, left: 41, top: 37.5, width: 48, priority: false, alt: 'Health shows the OLED’s exposure map, panel hours and past checkups.' },
+  { key: 'heatmap', srcSet: `${heatmapWin288} 288w, ${heatmapWin432} 432w, ${heatmapWin} 576w`, src: heatmapWin, w: 576, h: 584, left: 1.2, top: 53.8, width: 25.8, priority: false, alt: 'The Heat Map window for the MAG 341C OLED: where the display has been lit, hottest area 1.9 times the average.' },
+  { key: 'menubar', srcSet: `${menubarWin176} 176w, ${menubarWin264} 264w, ${menubarWin} 352w`, src: menubarWin, w: 352, h: 814, left: 86, top: 1, width: 13.5, priority: false, alt: 'Profiles, brightness, volume, resolution and Keep Display Awake in the menu bar.' },
 ] as const
 
 function slotSizes(widthPercent: number) {

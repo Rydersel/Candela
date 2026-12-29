@@ -26,12 +26,32 @@ struct WindowObservationTests {
     #expect(result.dominantOwnerByCell[PanelGrid.cols - 1] == nil)
   }
 
+  @Test func aWindowEndingAtACellBoundaryDoesNotEarnTimeForTheNextColumn() {
+    var observer = WindowObserver()
+    let display = PanelSpaceTransform(
+      displaySize: CGSize(width: 1920, height: 1080), rotation: .standard)
+    let editor = window(1, "Xcode", CGRect(x: 0, y: 0, width: 800, height: 1080))
+    let result = observer.observe([editor], through: display, at: Date())
+
+    // Ten 80-point columns for one minute earn 25 panel-seconds.
+    var accumulator = OwnerHoursAccumulator()
+    accumulator.accumulate(result, elapsed: 60)
+    let seconds = accumulator.hours.secondsByOwner["Xcode"]
+    #expect(result.dominantOwnerByCell[10] == nil)
+    #expect(seconds == 25)
+
+    let wider = window(1, "Xcode", CGRect(x: 0, y: 0, width: 801, height: 1080))
+    let extended = observer.observe([wider], through: display, at: Date())
+    #expect(extended.dominantOwnerByCell[10] == "Xcode")
+  }
+
   @Test func theLargerCoverageWinsAContestedCell() {
     var observer = WindowObserver()
     let big = window(1, "Xcode", CGRect(x: 0, y: 0, width: 3440, height: 1440))
     let sliver = window(2, "Notes", CGRect(x: 0, y: 0, width: 4, height: 4))
-    let result = observer.observe([big, sliver], through: transform, at: Date())
+    let result = observer.observe([sliver, big], through: transform, at: Date())
     #expect(result.dominantOwnerByCell[0] == "Xcode")
+    #expect(result.windowIDByCell[0] == nil)
   }
 
   @Test func anEmptySnapshotClaimsNothing() {

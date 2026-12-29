@@ -3,9 +3,8 @@ import CoreGraphics
 import SwiftUI
 
 /// One display's OLED Care page, pushed from the pane's overview:
-/// enrollment, the hero, the exposure findings, everything that dims
-/// (never behind a second click), and the rows that lead on. An un-enrolled
-/// display's page is the enrollment pitch, with no dead controls.
+/// enrollment, exposure findings, dimming and measurement. Measurement
+/// choices can be set before enrollment and stay with this display.
 ///
 /// The hero is glanceable only; the map is a doorway into the Heat Map
 /// window, which owns the lens picker, window outlines and crosshair. This page
@@ -66,6 +65,11 @@ struct OledCareDisplayPage: View {
   var body: some View {
     let _ = model.prefsRevision
     let _ = hoursRevision
+    // A cold summary can decode the exposure and app records from disk.
+    // Share one reading across the hero, findings, Heat Map row and ticker.
+    let enrolled = prefs.oledCareEnrolled
+    let summary = enrolled || prefs.oledTelemetry
+      ? model.oledCare.healthSummary(for: persistenceKey) : nil
     SettingsPageScaffold {
       SubPageHeader(
         title: name,
@@ -90,8 +94,8 @@ struct OledCareDisplayPage: View {
 
         SettingsCardDivider()
 
-        if prefs.oledCareEnrolled {
-          hero
+        if enrolled, let summary {
+          hero(summary)
           standbyNote
         } else {
           unenrolledHero
@@ -101,17 +105,16 @@ struct OledCareDisplayPage: View {
       // The enrollment pitch: what enrolling would do, stated where the decision is.
       // The numbers are the Recommended preset's; change them together or the
       // pitch lies.
-      if !prefs.oledCareEnrolled {
-        SettingsCaption("Enrolling applies the recommended settings: dim to 50% after 5 idle minutes, dim while locked, and count hours of use. Everything can be changed afterward, and nothing outside this display is touched.")
+      if !enrolled {
+        SettingsCaption("By default, OLED care dims this display to 50% after 5 idle minutes, dims it while locked and counts hours of use. You can change these settings for this display.")
       }
 
-      if prefs.oledCareEnrolled {
+      if enrolled, let summary {
         // The findings sit above the settings they argue for (settled
         // 2026-08-20). The Heat Map window keeps the map and the instruments
         // that interrogate it.
-        let findings = model.oledCare.healthSummary(for: persistenceKey)
-        PanelHottestAreaCard(summary: findings)
-        PanelDisplayTimeCard(summary: findings)
+        PanelHottestAreaCard(summary: summary)
+        PanelDisplayTimeCard(summary: summary)
 
         SettingsCardSection(title: "Dimming") {
           if !model.isSafeMode {
@@ -128,32 +131,9 @@ struct OledCareDisplayPage: View {
           SettingsCardDivider()
           detectionControls
         }
-
-        SettingsCardSection(title: "More") {
-          // A sideways move, not a push: the controls live on the Health
-          // pane, so this row changes the sidebar selection through the reveal
-          // seam rather than owning navigation state. Chevron and preview stay,
-          // because it still leads somewhere.
-          NavigationRow(
-            title: "Health",
-            value: measurementRowPreview,
-            action: {
-              // The note below promises "this display", so the link carries
-              // which one. A pane reveal names no display, and the Health pane's
-              // switcher would otherwise open on whichever external sorts first.
-              actions.pendingHealthScope = persistenceKey
-              actions.reveal(.pane(.health))
-            })
-          SettingsRowNote("Measuring is set for this display on the Health pane, where switching it off stops new readings and keeps everything recorded so far.")
-          SettingsCardDivider()
-          NavigationRow(
-            title: "Heat Map",
-            value: healthRowPreview,
-            // A window, not a push: the settings window cannot resize
-            // to a portrait display's map, and a content-sized window can.
-            action: { actions.openDisplayHealth(persistenceKey) })
-        }
       }
+
+      OledMeasurements(persistenceKey: persistenceKey, summary: summary)
     }
     // Two tasks: keyed together, every dim transition would re-spawn pmset.
     // The `pmset` spawn behind the await waits off the main actor, so opening
@@ -164,31 +144,13 @@ struct OledCareDisplayPage: View {
     }
   }
 
-  // MARK: - Row previews
-
-  /// Short forms only; the pages themselves carry the detail.
-  private var measurementRowPreview: String {
-    var parts: [String] = [prefs.oledTelemetry ? "Measuring" : "Not measuring"]
-    if prefs.oledHoursTracking { parts.append("counting hours") }
-    return parts.joined(separator: " · ")
-  }
-
-  private var healthRowPreview: String? {
-    let summary = model.oledCare.healthSummary(for: persistenceKey)
-    guard summary.confidence == .measured, let relative = summary.hottestRelative,
-      let multiple = PanelHealthCopy.multiple(relative)
-    else { return nil }
-    return "Hottest area \(multiple) average"
-  }
-
   // MARK: - Hero
 
   /// The page's opening image: accumulated history as a picture beside
   /// the same facts as rows, so the map stays decorative to VoiceOver. Honesty
   /// precedence is the health page's: Safe Mode, then the grant, then
   /// confidence. The whole map column is a button into the Heat Map window.
-  @ViewBuilder private var hero: some View {
-    let summary = model.oledCare.healthSummary(for: persistenceKey)
+  @ViewBuilder private func hero(_ summary: PanelHealthSummary) -> some View {
     let tracker = model.oledCare.hoursTracker(for: persistenceKey)
     let historyBlank = summary.confidence != .measured
     // The hero shows the monitor as it hangs, portrait mounts included.
@@ -199,7 +161,7 @@ struct OledCareDisplayPage: View {
 
     HStack(alignment: .top, spacing: 20) {
       Button {
-        // Same doorway as the More row: the Heat Map's own window.
+        // Same doorway as the Measurement card: the Heat Map's own window.
         actions.openDisplayHealth(persistenceKey)
       } label: {
         VStack(alignment: .leading, spacing: 8) {
@@ -626,9 +588,8 @@ struct OledCareDisplayPage: View {
   /// user is away, and this one changes what they are looking at.
   ///
   /// It depends on BOTH measurement settings, one for luminance and one for
-  /// staticness, and they live on the Health pane. A note in the switch's row
-  /// names whichever is off for this display, so the switch never does nothing
-  /// silently.
+  /// staticness. A note in the switch's row names whichever is off for this
+  /// display, so the switch never does nothing silently.
   ///
   /// The assertion gate is system-wide, so our own Keep Display Awake silences
   /// this control as surely as a video does. The caption lists it; the note
@@ -679,8 +640,8 @@ struct OledCareDisplayPage: View {
     }
   }
 
-  /// Save measurement choices before the guide opens, as Health does: a
-  /// permission grant may restart the app before the user returns here.
+  /// Save measurement choices before the guide opens. A permission grant
+  /// may restart the app before the user returns here.
   private func turnOnMeasurement(_ gap: MeasurementGap) {
     writer.writeAll(gap.prefNames) { prefs in
       if gap.turnsOnTelemetry { prefs.oledTelemetry = true }
@@ -696,11 +657,11 @@ struct OledCareDisplayPage: View {
     case heldAwake
   }
 
-  /// Health's Safe Mode wording plus "or dimmed". No button: anything it turned
+  /// Measurement's Safe Mode wording plus "or dimmed". No button: anything it turned
   /// on would wait for the next normal launch, and so would any grant it raised.
   static let safeModeNoteText = "Safe Mode is on for this session, so nothing is being measured or dimmed whatever this is set to, and Screen Recording is not needed until the next normal launch."
 
-  /// Same path wording as Health's grant note.
+  /// Same path wording as the measurement grant note.
   static var screenRecordingMissingText: String { ScreenRecordingCopy.message(.staticRegions) }
 
   struct MeasurementGap: Equatable {
@@ -738,19 +699,19 @@ struct OledCareDisplayPage: View {
     case (false, false):
       gap = MeasurementGap(
         turnsOnTelemetry: true, turnsOnWindowObservation: true,
-        message: "No static regions are dimmed while two Health settings are off for this display: measuring brightness, and noting which apps are on it." + permission,
+        message: "Static-region dimming needs both measuring brightness and noting which apps are on this display. Both are off." + permission,
         buttonTitle: "Turn Both On",
         accessibilityLabel: "Turn Both On: measuring brightness and noting which apps are on this display")
     case (false, true):
       gap = MeasurementGap(
         turnsOnTelemetry: true, turnsOnWindowObservation: false,
-        message: "No static regions are dimmed while measuring brightness is off for this display on the Health pane." + permission,
+        message: "No static regions are dimmed while measuring brightness is off for this display." + permission,
         buttonTitle: "Turn On",
         accessibilityLabel: "Turn on measuring brightness for this display")
     default:
       gap = MeasurementGap(
         turnsOnTelemetry: false, turnsOnWindowObservation: true,
-        message: "No static regions are dimmed while noting which apps are on this display is off on the Health pane.",
+        message: "No static regions are dimmed while noting which apps are on this display is off.",
         buttonTitle: "Turn On",
         accessibilityLabel: "Turn on noting which apps are on this display")
     }

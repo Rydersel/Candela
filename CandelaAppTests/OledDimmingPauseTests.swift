@@ -127,6 +127,40 @@ struct OledDimmingPauseTests {
     #expect(display.telemetryEnabled)
   }
 
+  @Test func lateDiscoveryHonorsTheLockUntilWakeOrPasswordInput() {
+    var arrival = OledCareCoordinator.ArrivalLock()
+    arrival.lock(at: 1)
+    arrival.observe(idleSeconds: 10)
+    var startup = state().engine
+    arrival.seed(&startup)
+    #expect(startup.tick(signals(idle: 11, locked: true)) == .lockDim)
+
+    arrival.observe(idleSeconds: 0.1)
+    var afterInput = state().engine
+    arrival.seed(&afterInput)
+    #expect(afterInput.tick(signals(idle: 0.2, locked: true)) == .active)
+
+    arrival.lock(at: 1)
+    arrival.lift()
+    var afterWake = state().engine
+    arrival.seed(&afterWake)
+    #expect(afterWake.tick(signals(idle: 8_000, locked: true)) == .active)
+    #expect(afterWake.tick(signals(idle: 8_300, locked: true)) == .lockDim)
+  }
+
+  @Test func skippedLockDimmingDoesNotCountAsProtection() {
+    var panel = state()
+    panel.engine.noteLock(idleSeconds: 1)
+    #expect(panel.engine.tick(signals(idle: 2, locked: true)) == .lockDim)
+    #expect(panel.wearState == .active)
+    #expect(OledCareCoordinator.effectiveLevel(
+      state: panel.wearState, engine: panel.engine, brightness: 0.8) == 0.8)
+    panel.lockDimEngaged = true
+    #expect(panel.wearState == .lockDim)
+    #expect(OledCareCoordinator.effectiveLevel(
+      state: panel.wearState, engine: panel.engine, brightness: 0.8) == 0.8 * panel.engine.lockDimFactor)
+  }
+
   @Test func pauseBlocksLockAndUnfocusedDimsWithoutBypassingOtherSuspensions() {
     let coordinator = OledCareCoordinator()
     var display = state()

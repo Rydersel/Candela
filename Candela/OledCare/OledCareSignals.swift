@@ -144,10 +144,8 @@ enum OledCareSignalSources {
   }
 }
 
-/// PRIVATE API: the screen-lock distributed notifications are undocumented. If
-/// they stop arriving on a future macOS, `isLocked` stays false forever and lock
-/// dim silently never engages. Nothing crashes, and no other dimming row depends
-/// on this observer.
+/// The private session reading seeds a launch behind the lock screen.
+/// Distributed notifications handle subsequent changes.
 @MainActor
 final class LockStateObserver {
   private(set) var isLocked = false
@@ -178,6 +176,15 @@ final class LockStateObserver {
         self?.onUnlock()
       }
     })
+    // Register first so that a lock during startup cannot be missed.
+    seed(session: CGSessionCopyCurrentDictionary() as? [String: Any])
+  }
+
+  func seed(session: [String: Any]?) {
+    let reading = TapDeliveryState.Reading(session: session, displaysAsleep: [])
+    guard let locked = reading.locked, locked != isLocked else { return }
+    isLocked = locked
+    if locked { onLock() } else { onUnlock() }
   }
 
   func stop() {
@@ -220,7 +227,7 @@ final class FocusSampler {
   private let resolveCurrent: () -> CGDirectDisplayID?
 
   init(resolver: (() -> CGDirectDisplayID?)? = nil) {
-    resolveCurrent = resolver ?? Self.resolve
+    resolveCurrent = resolver ?? FocusedDisplay.frontmostWindowDisplayID
   }
   /// Unlike the held value used by idle dimming, adaptive protection needs a
   /// fresh resolution. A transient miss must not nominate a possibly active app.
@@ -242,29 +249,5 @@ final class FocusSampler {
     currentResolvedDisplayID = resolveCurrent()
     if let resolved = currentResolvedDisplayID { lastResolved = resolved }
     return lastResolved
-  }
-
-  private static func resolve() -> CGDirectDisplayID? {
-    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
-    guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID)
-      as? [[String: Any]] else { return nil }
-    // Front-to-back order, so the frontmost app's first normal-level window is
-    // the one it would key. Layer 0 filters out its panels, menus and HUDs.
-    for info in windows {
-      guard info[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
-            (info[kCGWindowLayer as String] as? Int) == 0,
-            let boundsDict = info[kCGWindowBounds as String] as? [String: CGFloat] else { continue }
-      // Both these bounds and `CGGetDisplaysWithPoint` speak the global display
-      // space (origin top-left of the main display, y down). Do NOT flip them
-      // into AppKit's coordinates on the way through.
-      let midpoint = CGPoint(x: boundsDict["X", default: 0] + boundsDict["Width", default: 0] / 2,
-                             y: boundsDict["Y", default: 0] + boundsDict["Height", default: 0] / 2)
-      var display: CGDirectDisplayID = 0
-      var count: UInt32 = 0
-      if CGGetDisplaysWithPoint(midpoint, 1, &display, &count) == .success, count > 0 {
-        return display
-      }
-    }
-    return nil
   }
 }

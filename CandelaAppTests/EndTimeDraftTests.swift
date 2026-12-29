@@ -65,6 +65,20 @@ struct EndTimeDraftTests {
     #expect(draft.date == second)
   }
 
+  @Test func editingMinutesDoesNotMoveARepeatedDeadlineBackAnHour() throws {
+    let day = date(2026, 11, 1)
+    for occurrence in [Calendar.RepeatedTimePolicy.first, .last] {
+      let original = try #require(calendar.date(
+        bySettingHour: 1, minute: 30, second: 0, of: day,
+        matchingPolicy: .strict, repeatedTimePolicy: occurrence))
+      var draft = EndTimeDraft(date: original, calendar: calendar, uses24HourClock: true)
+      draft.minute = "35"
+      #expect(draft.date == original.addingTimeInterval(300))
+      draft.hour = "02"
+      #expect(draft.date == date(2026, 11, 1, 2, 35))
+    }
+  }
+
   @Test func localizedDigitsAndMinutePrecisionAreSupported() {
     var draft = EndTimeDraft(date: date(2026, 9, 30, 13, 10).addingTimeInterval(42), calendar: calendar,
                             uses24HourClock: true)

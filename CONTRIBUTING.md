@@ -1,8 +1,9 @@
 # Contributing
 
-Bug reports and hardware reports are the most useful things you can send, and
-the issue templates ask for what actually settles them. If you are reporting a
-security problem, do not open an issue: see [SECURITY.md](SECURITY.md).
+For display issues, start with [troubleshooting](https://candela.fyi/docs/troubleshooting/).
+The [bug report guide](https://candela.fyi/docs/report-a-bug/) explains how to
+capture diagnostics and what to include. Report security problems privately
+as described in [SECURITY.md](SECURITY.md).
 
 ## Layout
 
@@ -11,8 +12,8 @@ security problem, do not open an issue: see [SECURITY.md](SECURITY.md).
   live here, along with the test suite that covers them without hardware.
 - `Candela/` is the app: SwiftUI, with a few AppKit islands (the HUD, the
   shade windows, the gamma enforcer) behind CandelaKit protocols.
-- `docs/` holds the user guides (`docs/guide/`) and the advanced settings
-  reference.
+- `docs/guide/` is the source for the [Candela documentation](https://candela.fyi/docs/).
+  See the [site instructions](site/README.md) to preview changes.
 - `tools/` holds the instruments for verifying the app against real displays:
   a virtual-display rig for multi-display work on a one-panel Mac, and the
   scripts that drive a hardware pass from a shell.

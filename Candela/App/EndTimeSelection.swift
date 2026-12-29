@@ -8,12 +8,13 @@ final class EndTimeSelection {
   // falls back to live validation rather than keeping a stale refusal.
   var deadline: Date { didSet { errorMessage = nil } }
   private(set) var errorMessage: String?
+  private(set) var isApplying = false
   private var finished = false
   @ObservationIgnored private let now: () -> Date
-  @ObservationIgnored private var apply: ((Date) -> String?)?
+  @ObservationIgnored private var apply: ((Date) async -> String?)?
 
   init(currentDeadline: Date?, now: @escaping () -> Date = Date.init,
-       apply: @escaping (Date) -> String?) {
+       apply: @escaping (Date) async -> String?) {
     self.now = now
     self.apply = apply
     let instant = now()
@@ -28,16 +29,20 @@ final class EndTimeSelection {
   var canConfirm: Bool { canConfirm(deadline: deadline) }
 
   func canConfirm(deadline: Date) -> Bool {
-    !finished && TimedControlDeadline.isValid(deadline, now: now())
+    !finished && !isApplying && TimedControlDeadline.isValid(deadline, now: now())
   }
 
-  func confirm() -> Bool {
-    guard !finished, let apply else { return false }
+  func confirm() async -> Bool {
+    guard !finished, !isApplying, let apply else { return false }
     guard canConfirm else {
       errorMessage = "Choose a future time within the next year."
       return false
     }
-    if let error = apply(deadline) {
+    isApplying = true
+    defer { isApplying = false }
+    let result = await apply(deadline)
+    guard !finished else { return false }
+    if let error = result {
       errorMessage = error
       return false
     }
@@ -65,9 +70,16 @@ enum EndTimeText {
 
 extension AppModel {
   func chooseKeepAwakeEndTime() {
-    endTimePicker.present(title: "Keep Display Awake", detail: "Choose when the display can sleep again.",
-                         actionTitle: "Keep Awake", currentDeadline: keepAwake.expiresAt) { [weak self] deadline in
+    let lidMode = lidSleep?.isOn == true
+    endTimePicker.present(
+      title: lidMode ? "Keep Awake" : "Keep Display Awake",
+      detail: lidMode ? "Choose when your Mac can sleep again." : "Choose when the display can sleep again.",
+      actionTitle: "Keep Awake", currentDeadline: keepAwakeEndTime
+    ) { [weak self] deadline in
       guard let self else { return "\(AppInfo.productName) is no longer available." }
+      if let lidSleep = self.lidSleep, lidSleep.isOn {
+        return await lidSleep.start(until: deadline, keepAwake: self.keepAwake)
+      }
       return self.applyKeepAwake(until: deadline, to: self.keepAwake)
     }
   }

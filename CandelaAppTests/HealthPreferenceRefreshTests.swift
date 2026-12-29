@@ -4,7 +4,7 @@ import Foundation
 import SwiftUI
 import Testing
 
-@Suite("Health preference refresh") @MainActor
+@Suite("OLED Care measurement preference refresh") @MainActor
 struct HealthPreferenceRefreshTests {
   enum Control: CaseIterable {
     case telemetry, observation, hours
@@ -34,10 +34,13 @@ struct HealthPreferenceRefreshTests {
     }
   }
 
-  @Test(arguments: Control.allCases)
-  func aRetainedPaneUpdatesItsSwitchAfterPreferenceWrites(_ control: Control) async throws {
+  @Test(arguments: Control.allCases, [false, true])
+  func aRetainedDisplayPageRefreshesMeasurementWithoutChangingEnrollment(
+    _ control: Control, enrolled: Bool
+  ) async throws {
     let key = "health-refresh-\(UUID().uuidString)"
     let prefs = DisplayPrefs(persistenceKey: key)
+    if enrolled { prefs.oledCareEnrolled = true }
     control.set(false, in: prefs)
     defer {
       for name in UserDefaults.standard.dictionaryRepresentation().keys where name.hasSuffix(".\(key)") {
@@ -54,16 +57,18 @@ struct HealthPreferenceRefreshTests {
     let actions = SettingsActions(model: model)
     let writer = DisplayPrefWriter(persistenceKey: key, actions: actions)
 
-    _ = NSApplication.shared
-    (NSApp as NSObject).accessibilitySetValue(
-      true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
-    let host = NSHostingView(rootView: HealthPane()
+    EnhancedAccessibility.enable()
+    defer { EnhancedAccessibility.disable() }
+    let host = NSHostingView(rootView: OledCareDisplayPage(
+      state: model.displays[0],
+      displays: [(key: key, name: "Health Refresh Fixture")],
+      onSwitch: { _ in })
       .environment(model)
       .environment(actions)
-      .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .health).accent)
+      .environment(\.settingsAccent, SettingsRegistry.descriptor(for: .oledCare).accent)
       .transaction { $0.disablesAnimations = true }
-      .frame(width: 720, height: 2000))
-    host.frame = NSRect(x: 0, y: 0, width: 720, height: 2000)
+      .frame(width: 720, height: 3400))
+    host.frame = NSRect(x: 0, y: 0, width: 720, height: 3400)
 
     // Keep this exact host/root alive. Replacing it or switching panes would
     // refresh plain UserDefaults by accident and hide the missed observation.
@@ -73,6 +78,7 @@ struct HealthPreferenceRefreshTests {
       // telemetry's permission-requesting setter in a test process.
       writer.write(control.name) { control.set(value, in: $0) }
       try await expectSwitch(in: host, label: control.label, value: value ? 1 : 0)
+      #expect(prefs.oledCareEnrolled == enrolled)
     }
   }
 

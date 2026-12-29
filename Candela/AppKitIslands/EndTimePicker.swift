@@ -10,7 +10,7 @@ final class EndTimePicker: NSObject, NSWindowDelegate {
   private var presentation = 0
 
   func present(title: String, detail: String, actionTitle: String,
-               currentDeadline: Date?, apply: @escaping (Date) -> String?) {
+               currentDeadline: Date?, apply: @escaping (Date) async -> String?) {
     dismiss()
     let token = presentation
     PanelMenu.endTracking()
@@ -31,7 +31,7 @@ final class EndTimePicker: NSObject, NSWindowDelegate {
         selection: selection, detail: detail, actionTitle: actionTitle,
         cancel: { [weak self] in self?.dismiss() },
         confirm: { [weak self] in
-          if selection.confirm() { self?.dismiss() }
+          if await selection.confirm(), let self, self.presentation == token { self.dismiss() }
         }))
       window.contentView = content
       window.setContentSize(content.fittingSize)
@@ -51,6 +51,8 @@ final class EndTimePicker: NSObject, NSWindowDelegate {
     window = nil
   }
 
+  func windowShouldClose(_ sender: NSWindow) -> Bool { selection?.isApplying != true }
+
   func windowWillClose(_ notification: Notification) {
     selection?.cancel()
     selection = nil
@@ -64,7 +66,7 @@ struct EndTimePickerView: View {
   let detail: String
   let actionTitle: String
   let cancel: () -> Void
-  let confirm: () -> Void
+  let confirm: () async -> Void
 
   @State private var draft: EndTimeDraft
   @State private var showsCalendar = false
@@ -75,7 +77,7 @@ struct EndTimePickerView: View {
   private let accent = SettingsAccent.display(isBuiltIn: false, ordinal: 0)
 
   init(selection: EndTimeSelection, detail: String, actionTitle: String,
-       cancel: @escaping () -> Void, confirm: @escaping () -> Void) {
+       cancel: @escaping () -> Void, confirm: @escaping () async -> Void) {
     self.selection = selection
     self.detail = detail
     self.actionTitle = actionTitle
@@ -136,12 +138,13 @@ struct EndTimePickerView: View {
           }
         }
       }
+      .disabled(selection.isApplying)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(16)
       .background(RoundedRectangle(cornerRadius: SettingsTheme.cardRadius).fill(SettingsTheme.cardFill))
       .overlay(RoundedRectangle(cornerRadius: SettingsTheme.cardRadius).stroke(SettingsTheme.cardStroke, lineWidth: 1))
       VStack(alignment: .leading, spacing: 16) {
-        Text(validationMessage ?? "Ends \(EndTimeText.string(draft.date ?? selection.deadline, now: clock, calendar: draft.calendar))")
+        Text(selection.isApplying ? "Applying…" : validationMessage ?? "Ends \(EndTimeText.string(draft.date ?? selection.deadline, now: clock, calendar: draft.calendar))")
           .font(.callout)
           .foregroundStyle(validationMessage == nil ? SettingsTheme.bodyColor : SettingsTheme.dangerTint)
           .fixedSize(horizontal: false, vertical: true)
@@ -149,6 +152,7 @@ struct EndTimePickerView: View {
         HStack(spacing: 10) {
           Spacer()
           Button("Cancel", action: cancel)
+            .disabled(selection.isApplying)
             .buttonStyle(SettingsSecondaryButtonStyle())
             .keyboardShortcut(.cancelAction)
           Button(actionTitle, action: confirmDraft)
@@ -227,6 +231,7 @@ struct EndTimePickerView: View {
   }
 
   private var validationMessage: String? {
+    if selection.isApplying { return nil }
     switch draft.inputError {
     case .hour: return draft.uses24HourClock ? "Enter an hour from 0 to 23." : "Enter an hour from 1 to 12."
     case .minute: return "Enter minutes from 0 to 59."
@@ -245,7 +250,7 @@ struct EndTimePickerView: View {
     guard let date = draft.date else { return }
     selection.deadline = date
     guard selection.canConfirm else { return }
-    confirm()
+    Task { await confirm() }
   }
 }
 

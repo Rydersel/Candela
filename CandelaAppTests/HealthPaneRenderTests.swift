@@ -34,9 +34,7 @@ struct HealthPaneRenderTests {
     #expect(image.height > Self.floor, label, sourceLocation: sourceLocation)
   }
 
-  /// The pane with no external attached: header, Displays kicker, empty-state
-  /// card. The measurement section is absent on purpose, since a section of
-  /// controls acting on no display is what the scope resolution prevents.
+  /// Checkup stays available without any external displays.
   @Test func theHealthPaneRendersWithNoDisplays() {
     let model = TestFixtures.appModel()
     let pane = HealthPane()
@@ -48,7 +46,7 @@ struct HealthPaneRenderTests {
   }
 
   /// The Safe Mode note is the one thing telling a safe-mode reader the figures
-  /// are stored history and the hours switch is not counting. Compared against
+  /// are stored history and measurement is paused. Compared against
   /// the same pane out of Safe Mode, so a note that stopped drawing fails here.
   @Test func theHealthPaneLeadsWithTheSafeModeNote() {
     func pane(safeMode: Bool) -> some View {
@@ -66,10 +64,8 @@ struct HealthPaneRenderTests {
     #expect(safe.height > normal.height, "the Safe Mode note must lead the pane")
   }
 
-  /// The pane with two externals: two summary cards, the switcher (which exists
-  /// only past one display), and the control stack under it. Taller than the
-  /// empty state is the real assertion; a size floor cannot tell them apart.
-  @Test func theHealthPaneRendersItsCardsAndControls() async {
+  /// Summaries for both externals sit above past checkups.
+  @Test func theHealthPaneRendersDisplaySummaries() async {
     let discovery = ScriptedDiscovery([
       (id: 2, key: "health-smoke-a", name: "Health Smoke A"),
       (id: 3, key: "health-smoke-b", name: "Health Smoke B"),
@@ -99,22 +95,10 @@ struct HealthPaneRenderTests {
 
     expectPixels(populated, "HealthPane with two displays")
     guard let populated, let empty else { return }
-    // A DELTA floor, not a bare `populated > empty`: two summary cards alone
-    // clear the bare comparison, so it passes even when `scoped` resolves to nil
-    // and the whole control stack renders nothing. That branch is the one thing
-    // the scope resolution can get wrong. One display against two does not reach
-    // it either, since that pair differs by a card and a switcher regardless.
-    //
-    // Measured 2026-08-20: 720 pt against the empty state's 189. 400 leaves room
-    // for a font-metric shift while staying far above what two cards can reach.
-    #expect(
-      populated.height > empty.height + 400,
-      "the two cards AND the measurement control stack must be on the pane, not the cards alone")
+    #expect(populated.height > empty.height, "the display summaries must appear above the history")
   }
 
-  /// The enrolled OLED Care display page: the exposure cards, the Dimming
-  /// section and the More section, all behind `oledCareEnrolled`, so the
-  /// un-enrolled render above reaches none of it.
+  /// Enrollment adds dimming controls, exposure cards and access to the heat map.
   ///
   /// Enrollment goes into the process defaults under a key unique to this run
   /// and comes back out in a `defer`: the page builds its own
@@ -134,13 +118,13 @@ struct HealthPaneRenderTests {
 
     expectPixels(enrolled, "enrolled OledCareDisplayPage")
     guard let enrolled, let unenrolled else { return }
-    // What this proves is the enrolled BRANCH: Dimming and More. The exposure
+    // What this proves is the enrolled BRANCH: Dimming and Heat Map. The exposure
     // cards render only over a measured summary and this fixture has measured
     // nothing, so deleting them would not fail here. Their derivation is covered
     // below; their placement on the page is the interactive pass's to see.
     #expect(
       enrolled.height > unenrolled.height,
-      "the Dimming section and More must be on the enrolled page")
+      "the Dimming section and Heat Map must be on the enrolled page")
   }
 
   /// One display's OLED Care page over a fixture display, sized by its content.

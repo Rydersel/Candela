@@ -27,6 +27,14 @@ final class FakeConfigurator: DisplayConfiguring, @unchecked Sendable {
   private var _applied: [Applied] = []
   private var _appliedDisplayIDs: [CGDirectDisplayID] = []
   private var _current: DisplayMode?
+  private var _restorationOverride: DisplayMode?
+  var restorationOverride: DisplayMode? {
+    get { lock.withLock { _restorationOverride } }
+    set { lock.withLock { _restorationOverride = newValue } }
+  }
+  func modeForRestoration(for _: CGDirectDisplayID) -> DisplayMode? {
+    restorationOverride ?? current
+  }
   private var _failWith: DisplayConfigError?
   private var _failOnlyDisplay: CGDirectDisplayID?
   private var _divergeNextApplyTo: DisplayMode?
@@ -442,6 +450,16 @@ struct ModePreviewSessionTests {
     let outcome = await session.tick() // expires
     #expect(outcome == .reverted)
     #expect(fake.applied.last == .init(modeID: 1, scope: .session))
+  }
+
+  @Test func revertRestoresTheRunningRefreshVariantEvenWhenThePickerCollapsedIt() async {
+    let fake = FakeConfigurator.online(7)
+    fake.current = mode(94)
+    fake.restorationOverride = mode(95)
+    let session = ModePreviewSession(configurator: fake)
+    _ = await session.begin(mode: mode(2), on: 7)
+    #expect(await session.revert(answer(2)) == .reverted)
+    #expect(fake.applied.last == .init(modeID: 95, scope: .session))
   }
 
   @Test func revertingRestoresTheExactPrePreviewMode() async {
@@ -907,6 +925,174 @@ extension ModePreviewSessionTests {
       refreshHz: 60, isNative: false, provenance: provenance)
   }
 
+  @Test(arguments: [false, true], [1, 3])
+  func readbackSettlesAfterTheLastNotification(reverse: Bool, settledAt: Int) async throws {
+    let small = distinctMode(131, width: 1920, height: 1080)
+    let large = DisplayMode(ioModeID: 181, logicalWidth: 3008, logicalHeight: 1692,
+      pixelWidth: 6016, pixelHeight: 3384, refreshHz: 240, isNative: false)
+    let (original, target) = reverse ? (large, small) : (small, large)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: target, on: 7).get()
+    let recovery = try #require(await session.previewedMode)
+    for _ in 0..<5 { #expect(await session.recheckRecovery(on: 7) == false) }
+
+    for _ in 1..<settledAt { #expect(await session.tick() == nil) }
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    fake.current = target
+    #expect(await session.tick() == nil)
+    let preview = try #require(await session.previewedMode)
+    #expect(preview.unhonouredCommit == nil)
+    #expect(await session.secondsRemaining == 30)
+    #expect(await session.latestRecoveryCheck?.verified == true)
+    #expect(await session.confirm(recovery) == .stale)
+    #expect(fake.applied == [.init(modeID: target.ioModeID, scope: .preview)])
+    #expect(await session.revert(preview) == .reverted)
+    #expect(fake.current == original)
+  }
+
+  @Test(arguments: [true, false])
+  func aRecoveredPreviewMustStillBeVisibleAtKeep(readable: Bool) async throws {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 4)
+    try await session.begin(mode: target, on: 7).get()
+    fake.current = target
+    #expect(await session.tick() == nil)
+    let recovered = try #require(await session.previewedMode)
+    #expect(recovered.unhonouredCommit == nil)
+
+    fake.current = readable ? original : nil
+    guard case let .failed(error) = await session.confirm(recovered) else {
+      Issue.record("Keep reapplied a mode that was only briefly visible on recheck")
+      return
+    }
+    #expect(error.unhonouredCommit?.achieved == fake.current)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    #expect(await session.isCountingDown)
+    fake.current = target
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(fake.applied == [.init(modeID: 2, scope: .preview)])
+    #expect(await session.revert(recovered) == .reverted)
+    #expect(fake.current == original)
+  }
+
+  @Test func stuckPreviewHasBoundedRechecksAndKeepsItsOriginalDeadline() async throws {
+    let fake = FakeConfigurator.online(7)
+    fake.current = distinctMode(1, width: 1920, height: 1080)
+    fake.divergeNextApplyTo = fake.current
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: distinctMode(2, width: 3008, height: 1692), on: 7).get()
+    for _ in 1..<30 { #expect(await session.tick() == nil) }
+    #expect(await session.latestRecoveryCheck?.number == 2)
+    #expect(await session.secondsRemaining == 1)
+    #expect(fake.applied == [.init(modeID: 2, scope: .preview)])
+    #expect(await session.tick() == .reverted)
+    #expect(await session.latestRecoveryCheck?.number == 3)
+    #expect(fake.applied.last == .init(modeID: 1, scope: .session))
+  }
+
+  @Test func lateLandingAtExpiryRearmsOnlyOnceAndStillRevertsWhenUnanswered() async throws {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 2)
+    _ = await session.begin(mode: target, on: 7)
+    let recovery = try #require(await session.previewedMode)
+    #expect(await session.tick() == nil)
+    #expect(await session.secondsRemaining == 1)
+    #expect(await session.latestRecoveryCheck?.verified == false)
+    fake.current = target
+    #expect(await session.tick() == nil)
+    #expect(await session.secondsRemaining == 2)
+    #expect(await session.previewedMode?.unhonouredCommit == nil)
+    #expect(await session.confirm(recovery) == .stale)
+    #expect(await session.tick() == nil)
+    #expect(await session.tick() == .reverted)
+    #expect(fake.current == original)
+    #expect(await session.latestRecoveryCheck?.verified == true)
+    #expect(await session.latestRecoveryCheck?.number == 2)
+    _ = await session.begin(mode: target, on: 7)
+    #expect(await session.latestRecoveryCheck == nil)
+  }
+
+  @Test func lateRevealedModeRequiresThePreviewedHandle() async {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let requested = distinctMode(2, width: 3008, height: 1692, provenance: .coreGraphicsServices)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 2)
+    _ = await session.begin(mode: requested, on: 7)
+    fake.current = distinctMode(3, width: 3008, height: 1692)
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    // Raw readback reports the revealed ID as a CoreGraphics mode.
+    fake.current = distinctMode(2, width: 3008, height: 1692)
+    #expect(await session.recheckRecovery(on: 7) == true)
+    #expect(await session.revert(PreviewedMode(displayID: 7, mode: requested)) == .reverted)
+  }
+
+  @Test func timingThatDisappearsDuringApplyCannotVerifyALateLanding() async {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.nextCommittedError = DisplayConfigError(unhonouredCommit: .init(
+      requested: target, achieved: original, hadScanout: true))
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 1)
+    _ = await session.begin(mode: target, on: 7)
+    fake.current = target
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.tick() == .reverted)
+    #expect(fake.current == original)
+    #expect(await session.latestRecoveryCheck?.number == 2)
+    #expect(await session.latestRecoveryCheck?.verified == false)
+    #expect(await session.latestRecoveryCheck?.achieved == target)
+  }
+
+  @Test func refusedRevertNeverReopensARecoveryForKeep() async throws {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = original
+    fake.divergeNextApplyTo = original
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 1)
+    _ = await session.begin(mode: target, on: 7)
+    let recovery = try #require(await session.previewedMode)
+    let refusal = DisplayConfigError(cgErrorCode: -1)
+    fake.failWith = refusal
+    #expect(await session.revert(recovery) == .failed(refusal))
+    fake.failWith = nil
+    fake.current = target
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    #expect(await session.tick() == .reverted)
+    #expect(fake.current == original)
+  }
+
+  @Test func aScanoutFailureCannotBePromotedByFramebufferReadback() async {
+    let original = distinctMode(1, width: 1920, height: 1080)
+    let target = distinctMode(2, width: 3008, height: 1692)
+    let fake = FakeConfigurator.online(7)
+    fake.current = target
+    let session = ModePreviewSession(configurator: fake, countdownSeconds: 1)
+    let commit = DisplayConfigError.UnhonouredCommit(requested: target, achieved: target,
+      scanoutTiming: .init(width: 1280, height: 720, refreshHz: 60))
+    let identity = fake.displays()[0].identity
+    #expect(await session.retainRecovery(after: commit, previousMode: original, on: 7, identity: identity))
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.tick() == .reverted)
+    #expect(fake.current == original)
+  }
+
   @Test func keepCannotCommitARevealedModeThatWasNeverPreviewed() async {
     let original = distinctMode(1, width: 1720, height: 720)
     let requested = distinctMode(
@@ -972,6 +1158,23 @@ extension ModePreviewSessionTests {
 }
 
 extension ModePreviewSessionTests {
+  @Test func theOppositeRefreshVariantCannotPromoteARejectedPreview() async throws {
+    let fake = FakeConfigurator.online(7)
+    let prior = distinctMode(1, width: 1920, height: 1080)
+    fake.current = prior
+    fake.nextCommittedError = .init(unhonouredCommit: .init(
+      requested: mode(2), achieved: prior, selection: .init(id: 4, count: 2, variable: false)))
+    let session = ModePreviewSession(configurator: fake)
+    try await session.begin(mode: mode(2), on: 7).get()
+    fake.current = mode(2) // Same size and rate, but the variable twin.
+    #expect(await session.recheckRecovery(on: 7) == false)
+    #expect(await session.previewedMode?.unhonouredCommit != nil)
+    fake.current = mode(4)
+    #expect(await session.recheckRecovery(on: 7))
+    #expect(await session.revert(answer(2)) == .reverted)
+    #expect(fake.current == prior)
+  }
+
   @Test func aDelayedRecoveryAnswerCannotKeepAFreshPreviewOfTheSameMode() async throws {
     let fake = FakeConfigurator.online(7, 8, 42)
     fake.current = mode(1)

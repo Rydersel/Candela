@@ -5,11 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Display bugs are hardware bugs more often than not, so the hardware
-        questions below are the ones that usually settle a report. If you can,
-        attach a diagnostics export: Settings, your display in the sidebar,
-        Diagnostics, then **Copy Report** or **Save Report...**. It covers
-        every connected display and contains no serial numbers.
+        If you can, attach a [diagnostics report](https://candela.fyi/docs/report-a-bug/#copy-diagnostics).
+        In **Settings → About → Support**, choose **Copy Report** or **Save Report…**.
+        The report covers every connected display. Review custom display and
+        audio device names before posting it publicly.
 
   - type: textarea
     id: what-happened

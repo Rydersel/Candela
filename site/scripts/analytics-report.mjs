@@ -75,24 +75,32 @@ function dimensionMap(groups, dimensionName) {
   return result
 }
 
-// A version's count on one day is near its installs (an install checks about
-// once a day), so the split on the latest day with checks is who has updated.
-// Summing the split over the whole range would keep an abandoned version on
-// top for weeks after everyone left it.
-function latestVersionSplit(rows) {
-  let day = null
-  const versions = {}
-  for (const row of rows ?? []) {
-    if (row.metric !== 'update_check') continue
-    if (day === null || row.day > day) { day = row.day; for (const key of Object.keys(versions)) delete versions[key] }
-    if (row.day === day) versions[row.placement] = (versions[row.placement] ?? 0) + Number(row.value)
-  }
-  return { day, versions }
-}
-
 function percentage(numerator, denominator) {
   return denominator === 0 ? 0 : Math.round((numerator / denominator) * 10_000) / 100
 }
+
+// The period total and charts include today. These comparisons exclude it.
+// A missing counter could mean a quiet day or a gap in collection.
+function updateCheckSummary(rows, today) {
+  const week = dayRange(8, today).slice(0, -1)
+  const yesterday = week.at(-1)
+  const checks = (rows ?? []).filter((row) => row.metric === 'update_check' && week.includes(row.day))
+  const daysWithChecks = new Set(checks.map((row) => row.day)).size
+  const counts = new Map()
+  for (const row of checks) {
+    if (row.day === yesterday) counts.set(row.placement, (counts.get(row.placement) ?? 0) + Number(row.value))
+  }
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0)
+  return {
+    daysWithChecks,
+    checksPerDay: daysWithChecks === 7 ? Math.round(sum(checks, 'update_check') * 100 / 7) / 100 : null,
+    versionsDay: total ? yesterday : null,
+    versions: total ? Object.fromEntries(counts) : {},
+    versionShares: total ? Object.fromEntries([...counts].map(([key, count]) => [key, percentage(count, total)])) : {},
+  }
+}
+
+const checksNote = 'Update checks cannot count distinct users or installs. Checks can repeat, and Macs that are offline or have automatic checks disabled may be missing.'
 
 export function buildReport(data, days, today = new Date()) {
   const groups = [data.rollups, data.liveCompleted]
@@ -111,8 +119,7 @@ export function buildReport(data, days, today = new Date()) {
     uniqueDownloadWindows,
     downloadConversion: percentage(uniqueDownloadWindows, completedWindows),
     updateChecks: sum(data.counters, 'update_check'),
-    versionsDay: latestVersionSplit(data.daily).day,
-    versions: latestVersionSplit(data.daily).versions,
+    ...updateCheckSummary(data.daily, today),
     optOuts: sum(data.counters, 'opt_out'),
     droppedWrites: sum(data.counters, 'dropped_write'),
     cleanupRuns: sum(data.counters, 'cohorts_finalized'),
@@ -141,6 +148,12 @@ const reportRows = (report) => [
   ['Unique Download browser windows', report.uniqueDownloadWindows],
   ['Download conversion (%)', report.downloadConversion],
   ['App update checks', report.updateChecks],
+  ['Checks per day (7 complete UTC days)', report.checksPerDay],
+  ['Days with check data (of 7)', report.daysWithChecks],
+  ...Object.entries(report.versions ?? {}).flatMap(([version, count]) => [
+    [`Checks on ${report.versionsDay} UTC from ${version}`, count],
+    [`Check share (%) on ${report.versionsDay} UTC from ${version}`, report.versionShares[version]],
+  ]),
   ['Opt-outs', report.optOuts],
   ['Dropped writes recorded', report.droppedWrites],
   ['Cohorts finalized', report.cleanupRuns],
@@ -148,7 +161,7 @@ const reportRows = (report) => [
 
 export function formatCsv(report) {
   const quote = (value) => `"${String(value).replaceAll('"', '""')}"`
-  return ['metric,value', ...reportRows(report).map(([metric, value]) => `${quote(metric)},${value}`)].join('\n')
+  return ['metric,value', ...reportRows(report).map(([metric, value]) => `${quote(metric)},${value ?? ''}`)].join('\n')
 }
 
 export function formatTable(report) {
@@ -159,10 +172,9 @@ export function formatTable(report) {
   const dimensions = ['country', 'device', 'referrer'].flatMap((dimension) =>
     Object.entries(report.dimensions[dimension]).map(([valueName, value]) => [`${dimension}: ${valueName}`, value]),
   )
-  const versions = Object.entries(report.versions).map(([version, value]) => [`checking in on ${report.versionsDay} from ${version}`, value])
-  const allRows = [...rows, ...placements, ...dimensions, ...versions]
+  const allRows = [...rows, ...placements, ...dimensions]
   const width = Math.max(...allRows.map(([label]) => label.length))
-  return allRows.map(([label, value]) => `${label.padEnd(width)}  ${value}`).join('\n')
+  return [...allRows.map(([label, value]) => `${label.padEnd(width)}  ${value ?? 'unavailable'}`), '', checksNote].join('\n')
 }
 
 const escapeHtml = (value) =>
@@ -186,11 +198,15 @@ function barChart(points, field, colour) {
 <div class="axis"><span>${escapeHtml(first)}</span><span>peak ${max}</span><span>${escapeHtml(last)}</span></div>`
 }
 
-function breakdownTable(title, entries, colour, empty = 'No completed windows yet.') {
+function breakdownTable(title, entries, colour, empty = 'No completed windows yet.', shares) {
   const rows = Object.entries(entries).sort((a, b) => b[1] - a[1])
   if (rows.length === 0) return `<section><h2>${escapeHtml(title)}</h2><p class="empty">${escapeHtml(empty)}</p></section>`
   const max = Math.max(1, ...rows.map(([, value]) => value))
-  const body = rows.map(([label, value]) => `<tr><th scope="row">${escapeHtml(label)}</th><td>${value}</td><td><div class="bar" style="width:${Math.round((value / max) * 100)}%;background:${colour}"></div></td></tr>`)
+  const body = rows.map(([label, value]) => {
+    const width = shares ? shares[label] : Math.round((value / max) * 100)
+    const share = shares ? `<td class="share">${width}%</td>` : ''
+    return `<tr><th scope="row">${escapeHtml(label)}</th><td>${value}</td>${share}<td><div class="bar" style="width:${width}%;background:${colour}"></div></td></tr>`
+  })
   return `<section><h2>${escapeHtml(title)}</h2><table>${body.join('')}</table></section>`
 }
 
@@ -201,7 +217,9 @@ export function formatHtml(report, generatedAt = new Date()) {
     tile('Download attempts', report.downloadAttempts, `${report.uniqueDownloadWindows} unique windows, ${report.downloadConversion}% of completed`),
     tile('GitHub attempts', report.githubAttempts, `${report.uniqueGithubWindows} unique windows, ${report.githubConversion}% of completed`),
     tile('Completed windows', report.completedWindows, `${report.provisionalWindows} still provisional`),
-    tile('App update checks', report.updateChecks, report.versionsDay ? `${Object.keys(report.versions).length} version(s) checking in on ${report.versionsDay}` : 'none yet'),
+    tile('App update checks', report.updateChecks, 'Includes today so far'),
+    tile('Average checks per day', report.checksPerDay ?? 'Unavailable', report.checksPerDay == null
+      ? `Data for ${report.daysWithChecks ?? 0} of 7 complete UTC days` : 'Last 7 complete UTC days'),
     tile('Opt-outs', report.optOuts),
     tile('Dropped writes', report.droppedWrites, `${report.cleanupRuns} cohort rollups`),
   ]
@@ -212,7 +230,8 @@ export function formatHtml(report, generatedAt = new Date()) {
     ['App update checks per day', 'updates', '#9fd6a4'],
   ].map(([title, field, colour]) => `<section><h2>${title}</h2>${barChart(report.daily, field, colour)}</section>`)
   const breakdowns = [
-    breakdownTable(report.versionsDay ? `Checking in on ${report.versionsDay}, by version` : 'Checking in by version', report.versions, '#9fd6a4', 'No update checks yet.'),
+    breakdownTable(report.versionsDay ? `Update checks by version on ${report.versionsDay} UTC` : 'Update checks by version',
+      report.versions, '#9fd6a4', 'No checks recorded for the last complete UTC day.', report.versionShares),
     breakdownTable('Unique downloads by placement', report.placements.download, '#ff8a4c'),
     breakdownTable('Unique GitHub clicks by placement', report.placements.github, '#8fb3ff'),
     breakdownTable('Completed windows by country', report.dimensions.country, '#f2b544'),
@@ -242,7 +261,8 @@ export function formatHtml(report, generatedAt = new Date()) {
   .axis { display: flex; justify-content: space-between; color: #9a938a; font-size: 12px; margin-top: 4px; }
   table { width: 100%; border-collapse: collapse; }
   th, td { text-align: left; padding: 4px 8px 4px 0; font-weight: normal; vertical-align: middle; }
-  td:nth-child(2) { width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+  td:nth-child(2), td.share { width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+  td.share { width: 5em; color: #9fd6a4; }
   td:last-child { width: 50%; }
   .bar { height: 8px; border-radius: 4px; }
   .empty { color: #9a938a; margin: 0; }
@@ -254,6 +274,7 @@ export function formatHtml(report, generatedAt = new Date()) {
 <p class="meta">Last ${report.days} days, generated ${escapeHtml(generatedAt.toISOString().replace('T', ' ').slice(0, 16))} UTC. Attempts are button clicks; windows are anonymous 24-hour browser sessions.</p>
 <div class="tiles">${tiles.join('')}</div>
 ${charts.join('\n')}
+<p class="meta">${checksNote}</p>
 ${breakdowns.join('\n')}
 </main>
 </body>
@@ -278,9 +299,10 @@ async function d1Query(sql) {
   return payload.result?.[0]?.results ?? []
 }
 
-export async function loadData(days, query = d1Query) {
-  const cutoff = new Date(Date.now() - (days - 1) * 86_400_000).toISOString().slice(0, 10)
-  const now = Date.now()
+export async function loadData(days, query = d1Query, today = new Date()) {
+  const cutoff = dayRange(days, today)[0]
+  const dailyCutoff = dayRange(Math.max(8, days), today)[0]
+  const now = today.getTime()
   const [counters, rollups, liveSummary, liveDimensions, provisional, daily] = await Promise.all([
     query(`SELECT metric, placement, SUM(value) AS value FROM daily_counters WHERE day >= '${cutoff}' GROUP BY metric, placement`),
     query(`SELECT metric, dimension_name, dimension_value, SUM(value) AS value FROM cohort_rollups WHERE cohort_day >= '${cutoff}' GROUP BY metric, dimension_name, dimension_value`),
@@ -307,7 +329,7 @@ export async function loadData(days, query = d1Query) {
       WHERE cohort_day >= '${cutoff}' AND expires_at <= ${now} GROUP BY referrer_host
     `),
     query(`SELECT COUNT(*) AS value FROM measurement_windows WHERE cohort_day >= '${cutoff}' AND expires_at > ${now}`),
-    query(`SELECT day, metric, placement, SUM(value) AS value FROM daily_counters WHERE day >= '${cutoff}' AND metric IN ('pageview', 'download_attempt', 'github_attempt', 'update_check') GROUP BY day, metric, placement ORDER BY day`),
+    query(`SELECT day, metric, placement, SUM(value) AS value FROM daily_counters WHERE day >= '${dailyCutoff}' AND metric IN ('pageview', 'download_attempt', 'github_attempt', 'update_check') GROUP BY day, metric, placement ORDER BY day`),
   ])
   return {
     counters,
@@ -320,13 +342,14 @@ export async function loadData(days, query = d1Query) {
 
 async function main() {
   const options = parseArgs(process.argv.slice(2))
-  const report = buildReport(await loadData(options.days), options.days)
+  const now = new Date()
+  const report = buildReport(await loadData(options.days, d1Query, now), options.days, now)
   if (options.format !== 'html') {
     process.stdout.write(`${options.format === 'csv' ? formatCsv(report) : formatTable(report)}\n`)
     return
   }
   const path = join(tmpdir(), `candela-analytics-${options.days}d.html`)
-  await writeFile(path, formatHtml(report))
+  await writeFile(path, formatHtml(report, now))
   process.stdout.write(`${path}\n`)
   if (options.open) {
     const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'start' : 'xdg-open'

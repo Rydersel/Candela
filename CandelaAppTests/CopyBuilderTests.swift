@@ -535,8 +535,9 @@ struct CopyBuilderTests {
     #expect(spoken.hasSuffix("The display is showing 1,920 by 1,080 at 30 hertz."))
     #expect(!spoken.contains("×"))
     #expect(!spoken.contains("Hz"))
-    // A new choice is needed before another preview can be approved.
-    #expect(spoken.contains("choose the resolution again"))
+    #expect(spoken.contains("You chose 2,560 by 1,440 at 60 hertz"))
+    #expect(spoken.contains("System Settings"))
+    #expect(spoken.contains("another rate"))
 
     // A display that cannot say what it is showing gets the other sentence,
     // never silence.
@@ -544,6 +545,7 @@ struct CopyBuilderTests {
       mode: Self.mode, seconds: 15,
       unhonouredCommit: .init(requested: Self.mode, achieved: nil))
     #expect(unreadable.hasSuffix(DisplayModeCopy.unreadableAchievedGeometry()))
+    #expect(!unreadable.contains("System Settings"))
   }
 
   /// The control: an honoured apply says nothing extra, so the announcement does
@@ -942,8 +944,8 @@ struct CopyBuilderTests {
     #expect(Set(rendered).count == rendered.count)
     for (claimant, sentence) in zip(ReconfigurationClaimant.allCases, rendered) {
       // The reconfiguration gate: name the holder and hand the user their
-      // next move. HDR and a reset finish on their own, so those two wait.
-      let waits = [.hdr, .settingsReset].contains(claimant)
+      // next move. HDR, profile changes and a reset finish on their own.
+      let waits = [.hdr, .settingsReset, .profiles].contains(claimant)
       #expect(sentence.contains("Wait for it to finish.") == waits, "\(claimant): \(sentence)")
       #expect(sentence.contains("Finish that first.") == !waits, "\(claimant): \(sentence)")
       #expect(sentence.contains(AppInfo.productName))

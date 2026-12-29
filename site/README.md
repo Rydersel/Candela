@@ -1,6 +1,6 @@
 # Candela website
 
-Candela's landing, Privacy, Terms, Guides and Research pages, built with Vite + React + TypeScript
+Candela's landing, Privacy, Terms, Docs, Guides and Research pages, built with Vite + React + TypeScript
 and hosted on Cloudflare Pages.
 
 ```sh
@@ -19,6 +19,18 @@ The report reads D1 over the REST API: set `CLOUDFLARE_ACCOUNT_ID`,
 permission. The HTML format writes one self-contained page to the temp
 directory and prints its path; `--open` also opens it in the default browser.
 
+App update checks count requests for the update feed. A Mac can check
+repeatedly, and offline Macs or people who disable automatic checks may be
+absent. These counts cannot tell us how many people use or installed Candela.
+
+- Totals and charts include the current partial UTC day.
+- The daily average uses the previous seven complete UTC days, even in the
+  7-day report. A missing day could mean zero checks or a gap in collection,
+  so the average is unavailable (blank in CSV) unless all seven have data.
+- Each version’s share is its percentage of yesterday’s checks in UTC,
+  including `other` in the total. If yesterday has no checks, the report
+  omits shares instead of falling back to an older day.
+
 `scripts/check-copy.sh` gates em dashes and leftover placeholder assets.
 `functions/` contains the narrow Pages Function surface for Markdown content
 negotiation, the anonymous 24-hour analytics funnel, and fixed release/GitHub
@@ -31,6 +43,19 @@ updated, the macOS version the page was checked on) and an optional `order`
 key that sequences the index, defaulting to 100. The build renders them into
 `dist/guides/`, writes a Markdown twin beside each page for clients that ask
 for `text/markdown`, and generates `sitemap.xml` from the route list.
+
+## Product documentation
+
+The site builds `/docs/` from the repository’s `docs/guide/` Markdown. Keep
+links relative to the source file so they work on GitHub too. Register a
+new page in `scripts/docs.mjs` under its sidebar group. The build checks
+internal links, renders HTML and Markdown, and writes the local search
+index. Search loads the index once when opened. Queries stay in the browser.
+
+Run `npm run build` followed by `npm run preview` to check the static
+pages. On `/docs/awake/` the level-three examples become switchable
+commands in the browser. They remain ordinary sections in Markdown and
+with JavaScript disabled.
 
 ## Cloudflare setup
 

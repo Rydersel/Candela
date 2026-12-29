@@ -25,12 +25,20 @@ struct AboutPane: View {
       SettingsCardSection(title: "Software Update") {
         // The sentence belongs to the row, not the button: `SettingsActionRow`
         // republishes it as the control's accessibility hint (contract 3).
-        SettingsActionRow(verbatim: checkNowLine, dividerFollows: true) {
-          // SwiftUI does not publish a `Button` title to accessibility.
-          Button("Check for Updates") { updater.checkForUpdates() }
-            .buttonStyle(SettingsPrimaryButtonStyle())
-            .accessibilityLabel("Check for Updates")
-            .disabled(!updater.canCheckForUpdates)
+        if let update = updater.reminder.marker {
+          SettingsActionRow(verbatim: "Candela \(update.version) is available.", dividerFollows: true) {
+            Button("Show Update") { updater.bringUpdateForward() }
+              .buttonStyle(SettingsPrimaryButtonStyle())
+              .accessibilityLabel("Show Update")
+          }
+        } else {
+          SettingsActionRow(verbatim: checkNowLine, dividerFollows: true) {
+            // SwiftUI does not publish a `Button` title to accessibility.
+            Button("Check for Updates") { updater.checkForUpdates() }
+              .buttonStyle(SettingsPrimaryButtonStyle())
+              .accessibilityLabel("Check for Updates")
+              .disabled(!updater.canCheckForUpdates)
+          }
         }
         SettingsCardDivider()
         SettingRow("When this is on, \(AppInfo.productName) checks about once a day, in the background.") {
@@ -61,6 +69,12 @@ struct AboutPane: View {
       // display's Diagnostics page, which disappears with the display; this one
       // survives the monitor that just stopped working.
       SettingsCardSection(title: "Support") {
+        SettingsActionRow("Find setup guides, CLI examples and troubleshooting help.", dividerFollows: true) {
+          Link("Documentation", destination: AppInfo.documentationURL)
+            .buttonStyle(SettingsSecondaryButtonStyle())
+            .accessibilityLabel("Documentation")
+        }
+        SettingsCardDivider()
         SettingsActionRow("Covers every display. The report doesn't include serial numbers.", dividerFollows: true) {
           DiagnosticsReportActions()
         }

@@ -112,6 +112,20 @@ public struct ConfiguredDisplay: Sendable, Equatable, Identifiable {
   }
 }
 
+/// A published mode within one transaction. Only the refresh kind carries
+/// over to Keep. The mode number is local to this enumeration.
+public struct PublishedModeSelection: Sendable, Equatable {
+  public let id: Int32
+  public let count: Int
+  public let variable: Bool?
+
+  public init(id: Int32, count: Int, variable: Bool?) {
+    self.id = id
+    self.count = count
+    self.variable = variable
+  }
+}
+
 public struct DisplayConfigError: Error, Sendable, Equatable {
   /// What a COMMITTED transaction was asked for and what it left behind. Every
   /// other `DisplayConfigError` means the display did not move; this one means it
@@ -125,13 +139,20 @@ public struct DisplayConfigError: Error, Sendable, Equatable {
     public let scanoutTiming: ScanoutTiming?
     /// The captured fallback was applied and verified after a timing mismatch.
     public let fallbackRestored: Bool
+    /// A readable controller before the commit must verify a late landing,
+    /// even when its record disappears during the mode change.
+    public let hadScanout: Bool
+    public let selection: PublishedModeSelection?
 
     public init(requested: DisplayMode, achieved: DisplayMode?,
-                scanoutTiming: ScanoutTiming? = nil, fallbackRestored: Bool = false) {
+                scanoutTiming: ScanoutTiming? = nil, fallbackRestored: Bool = false,
+                hadScanout: Bool = false, selection: PublishedModeSelection? = nil) {
       self.requested = requested
       self.achieved = achieved
       self.scanoutTiming = scanoutTiming
       self.fallbackRestored = fallbackRestored
+      self.hadScanout = hadScanout
+      self.selection = selection
     }
   }
 
@@ -272,6 +293,12 @@ public protocol DisplayConfiguring: DisplayRotationConfiguring {
   func displays() -> [ConfiguredDisplay]
   func modes(for displayID: CGDirectDisplayID) -> [DisplayMode]
   func currentMode(for displayID: CGDirectDisplayID) -> DisplayMode?
+  /// A live read with an optional previously resolved row for this same panel
+  /// and topology. Callers must discard the hint when the display changes.
+  func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode?
+  /// A usable fallback for a preview. Preserve the actual live handle when
+  /// the picker combines fixed and variable refresh into one row.
+  func modeForRestoration(for displayID: CGDirectDisplayID) -> DisplayMode?
   /// What the display reports running, NOT resolved into `modes(for:)`.
   ///
   /// For achieved-state checks: `currentMode(for:)` answers nil for a mode the
@@ -294,6 +321,13 @@ public protocol DisplayConfiguring: DisplayRotationConfiguring {
   /// last throw follows a committed transaction**: the display is wherever
   /// CoreGraphics put it, and only the caller's revert puts it back.
   func apply(_ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope) throws
+
+  /// An interactive apply can disambiguate a fixed/variable pair. Keep
+  /// requests that same kind even if the app-only preview has since dropped.
+  func apply(
+    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope,
+    matchingVariableRefresh: Bool?
+  ) throws -> PublishedModeSelection?
 
   /// `apply` for the way back: a preview's fallback, an unattended rollback, or
   /// a mirror slave re-timed onto its own mode. Never refuses a mode the
@@ -377,12 +411,28 @@ public protocol DisplayRotationConfiguring: Sendable {
 }
 
 extension DisplayConfiguring {
+  public func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode? {
+    currentMode(for: displayID)
+  }
+
+  public func modeForRestoration(for displayID: CGDirectDisplayID) -> DisplayMode? {
+    currentMode(for: displayID)
+  }
+
   public func achievedMode(for displayID: CGDirectDisplayID) -> DisplayMode? {
     currentMode(for: displayID)
   }
 
   public func scanoutTiming(for displayID: CGDirectDisplayID) -> ScanoutTiming? { nil }
   /// A conformer that withholds nothing has nothing to skip.
+  public func apply(
+    _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope,
+    matchingVariableRefresh: Bool?
+  ) throws -> PublishedModeSelection? {
+    try apply(mode, to: displayID, scope: scope)
+    return nil
+  }
+
   public func restore(
     _ mode: DisplayMode, to displayID: CGDirectDisplayID, scope: DisplayConfigScope
   ) throws {

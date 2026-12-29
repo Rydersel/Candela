@@ -25,7 +25,7 @@ struct DisplayReconfigurationGateTests {
   /// Every display-changing feature must participate in exclusion.
   @Test func allReconfiguringFeaturesAreClaimants() {
     #expect(Set(ReconfigurationClaimant.allCases) == [
-      .displayModes, .mirroring, .rotation, .arrangement, .hdr, .checkup, .settingsReset,
+      .displayModes, .mirroring, .rotation, .arrangement, .hdr, .checkup, .settingsReset, .profiles,
     ])
   }
 

@@ -291,6 +291,11 @@ final class FakeSynthesisDisplayConfigurator: DisplayConfiguring, @unchecked Sen
     return world.currentMode(for: displayID)
   }
 
+  func currentMode(for displayID: CGDirectDisplayID, reusing cached: DisplayMode?) -> DisplayMode? {
+    CoreGraphicsDisplayConfigurator.resolveCurrent(
+      read: { world.currentMode(for: displayID) }, reusing: cached, in: modes(for: displayID))
+  }
+
   func nativePixels(for displayID: CGDirectDisplayID) -> (width: Int, height: Int)? {
     world.recordEnumeration(.nativePixels)
     return world.nativePixels(for: displayID)

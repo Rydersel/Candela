@@ -46,17 +46,36 @@ enum TapRecoveryLaunch {
   /// earlier taps in the same process.
   static func relauncherArguments(
     bundlePath: String, thisTapConfirmed: Bool, processConfirmed: Bool, attempt: Int,
-    launchedSuspended: Bool
+    launchedSuspended: Bool, suspension: TapDeliveryState? = nil
   ) -> [String] {
     let pingConfirmed = thisTapConfirmed || processConfirmed
     var appArguments: [String] = []
     // A confirmed ping proves this system delivers it, so the next launch starts
     // a fresh chain.
     if !pingConfirmed { appArguments += [attemptArgument, String(attempt + 1)] }
-    if launchedSuspended { appArguments.append(launchedSuspendedArgument) }
+    if launchedSuspended {
+      appArguments.append(launchedSuspendedArgument)
+      if let suspension {
+        if suspension.screensAsleep { appArguments.append("--tap-screens-asleep") }
+        if suspension.locked { appArguments.append("--tap-locked") }
+        if suspension.sessionInactive { appArguments.append("--tap-inactive") }
+      }
+    }
     var arguments = ["-c", "sleep 2; /usr/bin/open \"$@\"", "candela-relaunch", bundlePath]
     if !appArguments.isEmpty { arguments += ["--args"] + appArguments }
     return arguments
+  }
+
+  /// A lock or session change alone does not imply display sleep. A false
+  /// sleep flag would strand a mixed-display setup after unlock.
+  static func suspension(in arguments: [String]) -> [TapDeliveryState.Signal] {
+    guard launchedSuspended(in: arguments) else { return [] }
+    var signals: [TapDeliveryState.Signal] = []
+    if arguments.contains("--tap-screens-asleep") { signals.append(.screensSlept) }
+    if arguments.contains("--tap-locked") { signals.append(.locked) }
+    if arguments.contains("--tap-inactive") { signals.append(.sessionResigned) }
+    // A previous version passed only --launched-suspended.
+    return signals.isEmpty ? [.screensSlept] : signals
   }
 
   static func launchedSuspended(in arguments: [String]) -> Bool {

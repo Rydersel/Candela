@@ -9,10 +9,8 @@ import UniformTypeIdentifiers
 enum CheckupPaneCopy {
   static let title = "Checkup"
   static let subtitle =
-    "Checkup looks for defects and wear, checks what a display claims against what it does, "
-    + "and writes down what it saw."
+    "Run a checkup to look for panel defects and test display modes, refresh rates and HDR."
 
-  static let runTitle = "A new checkup"
   static let run = "Run a checkup"
   static let runNote =
     "One run covers one display: what it reports about itself, what it answers over DDC, "
@@ -85,7 +83,7 @@ enum CheckupPaneCopy {
   /// The fixed strings plus one sample of each parameterised one, so the copy
   /// rules can be asserted over the surface rather than over a reviewer's memory.
   static var allStringsForTest: [String] {
-    [title, subtitle, runTitle, run, runNote, restoreNotAchieved, historyTitle, emptyHistory,
+    [title, subtitle, run, runNote, restoreNotAchieved, historyTitle, emptyHistory,
      historyNote, export, copySummary, copied, showDetails, hideDetails, exportFailed,
      acknowledge, deleteRun, deleteTitle, deleteConfirm, deleteCancel, deleteFailed, deleteConsequences,
      verifyTitle, verify, verifyNote, valid, invalid, unreadable,
@@ -111,11 +109,7 @@ enum CheckupHistoryScope {
   static func needsEveryDisplay(chosenByHand: Bool) -> Bool { !chosenByHand }
 }
 
-/// The Checkup pillar: the launcher, this display's past runs, and the
-/// place a report somebody sends you is checked against its own hash. The pane
-/// never runs a check; "Run a checkup" opens the flow window through
-/// `SettingsActions`. `@MainActor` because stored and computed properties read
-/// `AppModel` outside `body`.
+/// Run history and document verification share the Health page's scroll view.
 @MainActor
 struct CheckupPane: View {
   @Environment(AppModel.self) private var model
@@ -133,6 +127,7 @@ struct CheckupPane: View {
   /// while the pane is open moves the history to its display.
   @State private var chosenByHand = false
   @State private var runs: [CheckupStoredRun] = []
+  @State private var showAll = false
   @State private var deleteError: String?
   @State private var verification: String?
   /// Held apart from the summary: the verdict is a sentence, the summary a document.
@@ -147,9 +142,7 @@ struct CheckupPane: View {
     // `DisplayPrefs` is not observable and the scope picker is named through it;
     // without this a rename leaves the old name in the menu.
     let _ = model.prefsRevision
-    SettingsPageScaffold {
-      SettingsPageHeader(title: CheckupPaneCopy.title, subtitle: CheckupPaneCopy.subtitle)
-      runSection
+    VStack(alignment: .leading, spacing: 15) {
       restoreNotice
       historySection
       verifySection
@@ -166,6 +159,7 @@ struct CheckupPane: View {
     // Keyed on the RESOLVED display, so a departure and a picker change hit one
     // observer. The verification line goes too: it answered under another display.
     .onChange(of: scoped?.display.persistenceKey) {
+      showAll = false
       verification = nil
       provenanceVerdict = nil
       provenanceSummary = nil
@@ -180,22 +174,6 @@ struct CheckupPane: View {
       } else {
         reload()
       }
-    }
-  }
-
-  // MARK: - Run
-
-  private var runSection: some View {
-    SettingsCardSection(title: CheckupPaneCopy.runTitle) {
-      VStack(alignment: .leading, spacing: 10) {
-        SettingsRowNote(verbatim: CheckupPaneCopy.runNote)
-        // SwiftUI does not publish a `Button` title to accessibility; without
-        // this it announces as "button".
-        Button(CheckupPaneCopy.run) { actions.openCheckup() }
-          .buttonStyle(SettingsPrimaryButtonStyle())
-          .accessibilityLabel(Text(verbatim: CheckupPaneCopy.run))
-      }
-      .padding(.vertical, 2)
     }
   }
 
@@ -297,42 +275,37 @@ struct CheckupPane: View {
 
   private var historySection: some View {
     VStack(alignment: .leading, spacing: 5) {
-      HStack(alignment: .firstTextBaseline) {
-        SettingsSectionTitle(text: CheckupPaneCopy.historyTitle)
-        Spacer(minLength: 12)
+      SettingsCardSection(title: CheckupPaneCopy.historyTitle) {
         if displays.count > 1, let scoped {
-          Picker(
-            "Display",
-            selection: Binding(
-              get: { scoped.display.persistenceKey },
-              set: {
-                scopedKey = $0
-                chosenByHand = true
-              })
-          ) {
+          ThemedChoiceRow(label: "Show checkups for", selection: Binding(
+            get: { scoped.display.persistenceKey },
+            set: {
+              scopedKey = $0
+              chosenByHand = true
+            }
+          )) {
             ForEach(displays, id: \.display.persistenceKey) { candidate in
-              // A display's name, never a lookup key.
               Text(verbatim: name(candidate)).tag(candidate.display.persistenceKey)
             }
           }
-          .pickerStyle(.menu)
-          .labelsHidden()
-          .fixedSize()
-          .accessibilityLabel("Display")
+          SettingsCardDivider()
         }
-      }
 
-      SettingsCard {
-        VStack(alignment: .leading, spacing: 0) {
-          if runs.isEmpty {
-            SettingsRowNote(verbatim: CheckupPaneCopy.emptyHistory)
-          } else {
-            // Keyed by the file's own URL: one run, one file, and a second run
-            // on the same day still has its own row.
-            ForEach(Array(runs.enumerated()), id: \.element.url) { pair in
-              if pair.offset > 0 { SettingsCardDivider() }
-              CheckupHistoryRow(run: pair.element, onDelete: { delete(pair.element) })
-            }
+        if runs.isEmpty {
+          SettingsRowNote(verbatim: CheckupPaneCopy.emptyHistory)
+        } else {
+          // Keyed by the file's own URL: one run, one file, and a second run
+          // on the same day still has its own row.
+          let visible = showAll ? runs[...] : runs.prefix(3)
+          ForEach(Array(visible.enumerated()), id: \.element.url) { pair in
+            if pair.offset > 0 { SettingsCardDivider() }
+            CheckupHistoryRow(run: pair.element, onDelete: { delete(pair.element) })
+          }
+          if runs.count > 3 {
+            SettingsCardDivider()
+            Button(showAll ? "Show fewer" : "Show all \(runs.count) checkups") { showAll.toggle() }
+              .buttonStyle(.link)
+              .padding(.top, 8)
           }
         }
       }
@@ -441,44 +414,39 @@ private struct CheckupHistoryRow: View {
   private var report: CheckupReport { run.envelope.report }
 
   var body: some View {
+    let subject = CheckupCopy.subjectLine(for: report)
     VStack(alignment: .leading, spacing: 8) {
-      Text(verbatim: CheckupCopy.subjectLine(for: report))
-        .font(.callout.weight(.medium))
-        .foregroundStyle(SettingsTheme.titleColor)
+      HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 4) {
+          Text(verbatim: subject)
+            .font(.callout.weight(.medium))
+            .foregroundStyle(SettingsTheme.titleColor)
+          Text(verbatim: run.summaryLine)
+            .font(.caption)
+            .foregroundStyle(SettingsTheme.bodyColor)
+        }
         .fixedSize(horizontal: false, vertical: true)
-      Text(verbatim: run.summaryLine)
-        .font(.caption)
-        .foregroundStyle(SettingsTheme.bodyColor)
-        .fixedSize(horizontal: false, vertical: true)
-
-      HStack(spacing: 8) {
-        // Same as the Run button above. The details label follows the visible
-        // title so the spoken one says which way the row goes.
-        Button(CheckupPaneCopy.export) { export() }
-          .buttonStyle(SettingsSecondaryButtonStyle())
-          .accessibilityLabel(Text(verbatim: CheckupPaneCopy.export))
-        Button(CheckupPaneCopy.copySummary) { copySummary() }
-          .buttonStyle(SettingsSecondaryButtonStyle())
-          .accessibilityLabel(Text(verbatim: CheckupPaneCopy.copySummary))
-        let detailsTitle = showingDetails
-          ? CheckupPaneCopy.hideDetails : CheckupPaneCopy.showDetails
+        Spacer(minLength: 0)
+        let detailsTitle = showingDetails ? CheckupPaneCopy.hideDetails : CheckupPaneCopy.showDetails
         Button(detailsTitle) { showingDetails.toggle() }
           .buttonStyle(SettingsSecondaryButtonStyle())
-          .accessibilityLabel(Text(verbatim: detailsTitle))
-        // Trailing ellipsis: the click opens the confirmation, and `.destructive`
-        // belongs on the button that removes the file. Ahead of the copied label
-        // so it never slides sideways under the pointer.
-        Button(CheckupPaneCopy.deleteRun, role: .destructive) { confirmingDelete = true }
-          .buttonStyle(SettingsDangerButtonStyle())
-          // The visible label is the same on every row, so the spoken one names
-          // the run this button would delete.
-          .accessibilityLabel(Text(verbatim: CheckupPaneCopy.deleteRunLabel(for: report)))
-        if justCopied {
-          Text(verbatim: CheckupPaneCopy.copied)
-            .font(.caption)
-            .foregroundStyle(SettingsTheme.faintColor)
-            .transition(.opacity)
+          .accessibilityLabel(Text(verbatim: "\(detailsTitle) for \(subject)"))
+          .fixedSize()
+        Menu {
+          Button(CheckupPaneCopy.export) { export() }
+          Button(CheckupPaneCopy.copySummary) { copySummary() }
+          Divider()
+          Button(CheckupPaneCopy.deleteRun, role: .destructive) { confirmingDelete = true }
+            .accessibilityLabel(Text(verbatim: CheckupPaneCopy.deleteRunLabel(for: report)))
+        } label: {
+          Label("Report options for \(subject)", systemImage: justCopied ? "checkmark" : "ellipsis")
+            .labelStyle(.iconOnly)
+            .frame(width: 22, height: 24)
         }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(Text(verbatim: justCopied ? CheckupPaneCopy.copied : "Report options for \(subject)"))
       }
 
       if showingDetails {

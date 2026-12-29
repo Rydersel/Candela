@@ -436,6 +436,29 @@ struct OledDimmingTests {
     #expect(e.tick(signals(idle: 3600 + 300)) == .idleDim)
   }
 
+  /// Input just before sleep can reset a long idle counter. The smaller
+  /// reading at wake still includes the whole sleep.
+  @Test func fallingIdleCounterAtWakeStillDefersBlackout() {
+    var e = IdleDimmingEngine(config: config(blackout: true))
+    #expect(e.tick(signals(idle: 3600)) == .blackout)
+    e.noteWake()
+    #expect(e.tick(signals(idle: 1800)) == .active)
+    #expect(e.tick(signals(idle: 2099)) == .active)
+    #expect(e.tick(signals(idle: 2100)) == .idleDim)
+    #expect(e.tick(signals(idle: 3000)) == .blackout)
+  }
+
+  /// The lock shortcut can be the first input after wake. With lock dim
+  /// disabled, the ordinary idle timer should then run from that input.
+  @Test func lockInputClearsTheWakeFloor() {
+    var e = IdleDimmingEngine(config: config(lock: false))
+    e.noteWake()
+    #expect(e.tick(signals(idle: 3600)) == .active)
+    e.noteLock(idleSeconds: 0.2)
+    #expect(e.tick(signals(idle: 0.3, locked: true)) == .active)
+    #expect(e.tick(signals(idle: 300, locked: true)) == .idleDim)
+  }
+
   @Test func wakeFloorAlsoDefersBlackout() {
     var e = IdleDimmingEngine(config: config(idle: 300, blackout: true, blackoutAt: 1200))
     #expect(e.tick(signals(idle: 1300)) == .blackout)

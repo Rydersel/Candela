@@ -155,3 +155,80 @@ struct TapRecoveryLaunchTests {
     #expect(TapRecoveryLaunch.attempt(in: ["Candela", "--tap-recovery-attempt", "-4"]) == 0)
   }
 }
+
+extension TapRecoveryLaunchTests {
+  @Test func lockOnlyRelaunchDoesNotStrandMixedDisplays() {
+    for previous in [TapDeliveryState(locked: true), TapDeliveryState(sessionInactive: true)] {
+      let args = TapRecoveryLaunch.relauncherArguments(
+        bundlePath: bundle, thisTapConfirmed: false, processConfirmed: false, attempt: 2,
+        launchedSuspended: true, suspension: previous)
+      let gate = TapDeliveryGate()
+      for signal in TapRecoveryLaunch.suspension(in: appArguments(args)) { _ = gate.note(signal) }
+      #expect(gate.snapshot.suspended)
+      #expect(!gate.snapshot.screensAsleep)
+      let returned = TapDeliveryState.Reading(
+        session: ["kCGSSessionOnConsoleKey": true], displaysAsleep: [true, false])
+      #expect(gate.reconcile(returned, since: gate.snapshot.signalCount) == .resumed)
+      #expect(!gate.snapshot.suspended)
+    }
+  }
+
+  @Test func wakeDuringRelaunchRequiresEvidenceThatScreenSleepEnded() {
+    let previous = TapDeliveryState(screensAsleep: true, locked: true)
+    let args = TapRecoveryLaunch.relauncherArguments(
+      bundlePath: bundle, thisTapConfirmed: false, processConfirmed: false, attempt: 2,
+      launchedSuspended: true, suspension: previous)
+    let gate = TapDeliveryGate()
+    for signal in TapRecoveryLaunch.suspension(in: appArguments(args)) { _ = gate.note(signal) }
+    let mixed = TapDeliveryState.Reading(session: ["kCGSSessionOnConsoleKey": true], displaysAsleep: [true, false])
+    #expect(gate.reconcile(mixed, since: gate.snapshot.signalCount) == nil)
+    #expect(gate.snapshot.screensAsleep)
+    let awake = TapDeliveryState.Reading(session: ["kCGSSessionOnConsoleKey": true], displaysAsleep: [false, false])
+    #expect(gate.reconcile(awake, since: gate.snapshot.signalCount) == .resumed)
+    #expect(awake.activeSession)
+    #expect(TapRecoveryLaunch.suspension(in: ["--launched-suspended"]) == [.screensSlept])
+    #expect(TapRecoveryLaunch.suspension(in: ["--tap-recovery-attempt", "3"]).isEmpty)
+  }
+
+  @Test func aNewLockWinsOverAStaleRetryReading() {
+    let gate = TapDeliveryGate()
+    let count = gate.snapshot.signalCount
+    let awake = TapDeliveryState.Reading(session: ["kCGSSessionOnConsoleKey": true], displaysAsleep: [false])
+    _ = gate.note(.locked)
+    #expect(gate.reconcile(awake, since: count) == nil)
+    #expect(gate.snapshot.locked)
+    #expect(!TapDeliveryState.Reading(session: nil, displaysAsleep: [false]).activeSession)
+    let invalid = TapDeliveryState.Reading(
+      session: ["kCGSSessionOnConsoleKey": true, "CGSSessionScreenIsLocked": "unknown"], displaysAsleep: [false])
+    #expect(!invalid.activeSession)
+    #expect(gate.reconcile(invalid, since: gate.snapshot.signalCount) == nil)
+    #expect(gate.snapshot.locked)
+  }
+
+  @MainActor @Test func lockObserverSeedsAnAlreadyLockedLaunchExactlyOnce() {
+    let observer = LockStateObserver()
+    var locks = 0
+    var unlocks = 0
+    observer.onLock = { locks += 1 }
+    observer.onUnlock = { unlocks += 1 }
+    observer.seed(session: ["CGSSessionScreenIsLocked": true])
+    observer.seed(session: ["CGSSessionScreenIsLocked": true])
+    observer.seed(session: nil)
+    #expect(observer.isLocked)
+    #expect(locks == 1)
+    observer.seed(session: ["kCGSSessionOnConsoleKey": true])
+    #expect(!observer.isLocked)
+    #expect(unlocks == 1)
+  }
+
+  @MainActor @Test func retryNoticeClearsWhenArmedAndPermanentFailuresCannotBecomeRetryable() {
+    let model = AppModel(shade: FakeShade(), gamma: FakeGamma(), hdrToggling: FakeHDR(), audioDevices: FakeAudio())
+    model.noteTapDisarmed(.awaitingWake)
+    #expect(model.tapPause == .awaitingWake)
+    model.noteTapArmed(.init(watchedKeys: [.brightnessUp], interceptAlternateBrightnessKeys: false))
+    #expect(model.tapPause == nil)
+    model.noteTapPermanentlyUnavailable()
+    model.noteTapDisarmed(.suspended)
+    #expect(model.tapPause == .incompatible)
+  }
+}

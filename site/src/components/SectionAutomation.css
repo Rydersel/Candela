@@ -1,0 +1,111 @@
+.automation {
+  padding-block: clamp(3rem, 7vh, 5rem);
+}
+
+.automation-inner {
+  display: grid;
+  grid-template-columns: 0.86fr 1.14fr;
+  align-items: center;
+  max-width: 72rem;
+  margin-inline: auto;
+  gap: clamp(2rem, 6vw, 5rem);
+}
+
+.automation-setup {
+  margin-top: 1rem;
+  color: var(--text-dim);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.automation-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+  margin-top: 1rem;
+  font-size: calc(var(--fs-body) * 0.91);
+}
+
+.automation-links a {
+  padding-block: 0.65rem;
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--deep-seam);
+  text-underline-offset: 0.28em;
+}
+
+.automation-links a:hover {
+  color: var(--text);
+}
+
+.automation-command {
+  display: block;
+  margin-top: 1.25rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--deep-edge);
+  font: calc(var(--fs-small) * 1.13)/1.6 ui-monospace, "SF Mono", Menlo, monospace;
+  text-wrap: balance;
+}
+
+.automation-command::before {
+  content: '$ ';
+  color: var(--accent);
+}
+
+/* Frame the session and both Keep Awake switches. The history row is
+   shorter after the job ends, so the next setting arrives a little earlier. */
+.automation-capture {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 1.42;
+  border: 1px solid var(--deep-edge);
+  border-radius: var(--radius);
+  box-shadow: 0 0 4rem var(--deep-glow-faint);
+  cursor: zoom-in;
+}
+
+.automation-capture img {
+  position: absolute;
+  width: 152%;
+  max-width: none;
+  left: -42.5%;
+  top: -5%;
+}
+
+.automation-capture::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 93%, var(--bg) 100%);
+}
+
+.automation-capture[data-finished='true']::after {
+  background: linear-gradient(transparent 88%, var(--bg) 95%);
+}
+
+.automation-example figcaption {
+  margin-top: 1.5rem;
+  text-align: center;
+}
+
+.automation-example figcaption p {
+  margin: 0.85rem auto 0;
+  max-width: 44ch;
+  font-size: calc(var(--fs-body) * 0.94);
+  color: var(--text-dim);
+  text-wrap: balance;
+}
+
+@media (max-width: 860px) {
+  .automation-inner {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 38rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .automation-command {
+    font-size: var(--fs-small);
+  }
+}

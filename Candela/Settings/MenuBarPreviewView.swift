@@ -229,6 +229,17 @@ struct MenuBarPreviewView: View {
 
   private func panelMiniature(externals: [AppModel.DisplayState], showsBuiltIn: Bool) -> some View {
     VStack(alignment: .leading, spacing: 7) {
+      HStack(spacing: 4) {
+        Image(systemName: "square.3.layers.3d")
+        Text("Profiles").fixedSize()
+        Spacer(minLength: 0)
+        Text(model.profiles.profiles.isEmpty ? "Save current…" : model.profiles.match(in: model)?.name ?? "Custom")
+          .lineLimit(1)
+          .foregroundStyle(.secondary)
+        Image(systemName: "chevron.right")
+      }
+      .font(.system(size: 6))
+      Divider().opacity(0.6)
       if externals.isEmpty, !showsBuiltIn {
         // The real panel's hardware-empty line, at miniature size.
         Text("No controllable displays")

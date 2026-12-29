@@ -1,4 +1,4 @@
-/* The six feature sections: one design language (near-black stage, hairline
+/* The feature sections: one design language (near-black stage, hairline
    rails, a single amber light source) at deliberate volumes. Protection is
    the loudest room on the page (it keeps the seam and the strongest pool of
    light, as the flagship differentiator); setup carries a faint glow; the
@@ -148,12 +148,74 @@
     0 6px 20px color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
-/* Three short receipts under the full-width walkthrough. */
-.controls-proof-list {
+.demo-options {
+  display: inline-flex;
+  border: 1px solid var(--deep-edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 3px;
+}
+
+.demo-options button {
+  border: 0;
+  border-radius: calc(var(--radius) - 3px);
+  background: none;
+  color: var(--text-dim);
+  padding: 0.6rem clamp(0.65rem, 2vw, 1.2rem);
+  font: 600 calc(var(--fs-small) * 1.06)/1.4 var(--font-sans);
+  cursor: pointer;
+}
+
+.demo-options button:hover {
+  color: var(--text);
+}
+
+.demo-options button[aria-pressed='true'] {
+  background: var(--deep-glow-strong);
+  color: var(--accent);
+}
+
+.profiles {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: clamp(1.5rem, 4vw, 3rem);
-  margin-top: clamp(2rem, 4.5vh, 3rem);
+  grid-template-columns: 1.23fr 0.77fr;
+  align-items: center;
+  gap: clamp(2rem, 6vw, 5rem);
+  margin-top: clamp(3rem, 8vh, 6rem);
+  padding-top: 1rem;
+}
+
+.profiles .deep-h2 {
+  font-size: calc(var(--fs-h2) * 0.9);
+}
+
+.profiles p {
+  color: var(--text-dim);
+  margin-block: 1rem;
+  text-wrap: pretty;
+}
+
+.profiles a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--deep-seam);
+  text-underline-offset: 0.28em;
+}
+
+.profiles a:hover {
+  color: var(--text);
+}
+
+.profile-preview .media-shell {
+  border-radius: var(--radius);
+  overflow: hidden;
+  border: 1px solid var(--deep-edge);
+}
+
+.profile-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-size: calc(var(--fs-body) * 0.91);
 }
 
 /* ---- Sizes: the one section told typographically ---- */
@@ -496,9 +558,14 @@
     gap: 2.5rem;
   }
 
-  .controls-proof-list {
+  .profiles {
     grid-template-columns: minmax(0, 1fr);
-    gap: 0;
+    max-width: 38rem;
+    margin-inline: auto;
+  }
+
+  .profile-preview {
+    order: 1;
   }
 
   .more-item {

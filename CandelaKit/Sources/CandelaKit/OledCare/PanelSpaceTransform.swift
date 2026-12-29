@@ -121,11 +121,19 @@ public struct PanelSpaceTransform: Equatable, Sendable {
   /// than boolean: a window straddling a cell boundary contributes in
   /// proportion, or attribution quantizes into visible lies at 143 px.
   public func coverage(ofDisplayRect rect: CGRect) -> [Double] {
-    guard hasUsableSize, !rect.isNull, !rect.isInfinite, Self.isUsable(rect) else {
-      return Self.noCoverage
+    var coverage = Self.noCoverage
+    forEachCoveredCell(ofDisplayRect: rect) { cell, fraction in
+      coverage[cell] = fraction
     }
+    return coverage
+  }
+
+  /// Window observation only needs the cells a window touches. Walk those
+  /// directly so a window on another screen has no grid to allocate or scan.
+  func forEachCoveredCell(ofDisplayRect rect: CGRect, _ visit: (Int, Double) -> Void) {
+    guard hasUsableSize, !rect.isNull, !rect.isInfinite, Self.isUsable(rect) else { return }
     let onScreen = rect.intersection(CGRect(origin: .zero, size: displaySize))
-    guard !onScreen.isNull, onScreen.width > 0, onScreen.height > 0 else { return Self.noCoverage }
+    guard !onScreen.isNull, onScreen.width > 0, onScreen.height > 0 else { return }
 
     let panel = panelRect(
       normalizedDisplayRect: (
@@ -133,22 +141,24 @@ public struct PanelSpaceTransform: Equatable, Sendable {
         v0: onScreen.minY / displaySize.height, v1: onScreen.maxY / displaySize.height
       ))
 
-    var coverage = Self.noCoverage
     let cellWidth = 1.0 / Double(PanelGrid.cols)
     let cellHeight = 1.0 / Double(PanelGrid.rows)
-    for row in 0..<PanelGrid.rows {
+    let columns = indexRange(panel.p0, panel.p1, count: PanelGrid.cols)
+    for row in indexRange(panel.q0, panel.q1, count: PanelGrid.rows) {
       let vertical =
         overlap(panel.q0, panel.q1, Double(row) * cellHeight, Double(row + 1) * cellHeight)
         / cellHeight
       guard vertical > 0 else { continue }
-      for col in 0..<PanelGrid.cols {
+      for col in columns {
         let horizontal =
           overlap(panel.p0, panel.p1, Double(col) * cellWidth, Double(col + 1) * cellWidth)
           / cellWidth
-        coverage[row * PanelGrid.cols + col] = min(1, horizontal * vertical)
+        // As in panelNativeGrid, discard rounding slivers at exact boundaries.
+        let fraction = horizontal * vertical
+        guard fraction > 1e-9 else { continue }
+        visit(row * PanelGrid.cols + col, min(1, fraction))
       }
     }
-    return coverage
   }
 
   // MARK: - Grids

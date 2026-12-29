@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { brew, hero } from '../content/copy'
+import { brew, githubStarLabel, hero } from '../content/copy'
 import { HeroBackdropSwirl } from './HeroBackdropSwirl'
 import { HeroComposition } from './HeroComposition'
 import candelaMark from '../assets/candela-c.svg'
@@ -65,15 +65,23 @@ export function Hero() {
     <section id="top" className="hero">
       <HeroBackdropSwirl />
       <div className="hero-copy">
-        <img className="hero-mark" src={candelaMark} alt="" width="44" height="46" />
+        <div className="hero-release" data-web-only="">
+          <img className="hero-mark" src={candelaMark} alt="" width="44" height="46" />
+          <strong>{hero.release}</strong>{' '}
+          <a href="#profiles">{hero.profiles}</a>{' '}
+          <a href="#automation">{hero.automation}</a>
+        </div>
         <h1 className="hero-h1">{hero.h1}</h1>
         <p className="hero-sub">{hero.sub}</p>
         <div className="hero-actions">
           <a className="hero-cta" href="/download?placement=hero">
             {hero.ctaPrimary}
-          </a>
+          </a>{' '}
           <a className="hero-quiet" href="/github?placement=hero">
-            {hero.ctaSecondary}
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
+              <path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z" />
+            </svg>
+            {githubStarLabel}
           </a>
         </div>
         <BrewInstall />

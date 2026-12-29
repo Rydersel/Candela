@@ -9,6 +9,49 @@ import Testing
 @MainActor
 @Suite("Media-key freshness")
 struct MediaKeyFreshnessTests {
+  @Test(arguments: [false, true], [false, true])
+  func aKeyAfterBackgroundAdoptionReachesTheDisplay(isUp: Bool, fromPoller: Bool) async {
+    let panel = NativeFreshnessPanel(at: 0.75)
+    let controller = panel.controller
+    controller.setBrightness(0.5)
+    await controller.waitForPendingWrites()
+    #expect(panel.hardware.withLock { $0.value } == 0.5)
+
+    // Control Center moves the display. Let adoption finish before the key,
+    // so the key's own read sees no difference from the published value.
+    let moved: Float = isUp ? 0.46 : 0.54
+    panel.hardware.withLock { $0.value = moved }
+    if fromPoller {
+      let generation = controller.expectedNative().generation
+      for _ in 0..<10 {
+        controller.adoptExternal(Double(moved), generation: generation)
+        if !controller.isConvergingFromExternal() { break }
+      }
+    } else {
+      await controller.refreshFromHardware()
+    }
+    #expect(controller.brightness == Double(moved))
+    controller.syncFromNativeBeforeStep()
+    #expect(controller.step(isUp: isUp, isFine: false) == 0.5)
+    await controller.waitForPendingWrites()
+    #expect(panel.hardware.withLock { $0.value } == 0.5)
+  }
+
+  @Test func stalePollAndReadNoisePreserveDuplicateSuppression() async {
+    let panel = NativeFreshnessPanel(at: 0.75)
+    let controller = panel.controller
+    let stale = controller.expectedNative().generation
+    controller.setBrightness(0.5)
+    await controller.waitForPendingWrites()
+
+    controller.adoptExternal(0.75, generation: stale)
+    panel.hardware.withLock { $0.value = 0.505 }
+    await controller.refreshFromHardware()
+    controller.setBrightness(0.5)
+    await controller.waitForPendingWrites()
+    #expect(panel.hardware.withLock { $0.writes } == [0.5])
+  }
+
   @Test(arguments: [false, true])
   func consecutiveKeysReachTheDisplayAfterAnExternalMove(isUp: Bool) async {
     let panel = NativeFreshnessPanel(at: 0.75)

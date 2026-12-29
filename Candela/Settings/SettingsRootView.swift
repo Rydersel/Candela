@@ -12,7 +12,16 @@ private struct SettingsWindowIsVisibleKey: EnvironmentKey {
   static let defaultValue = true
 }
 
+private struct ProfilePathKey: EnvironmentKey {
+  static let defaultValue: Binding<[ProfilePage]> = .constant([])
+}
+
 extension EnvironmentValues {
+  var profilePath: Binding<[ProfilePage]> {
+    get { self[ProfilePathKey.self] }
+    set { self[ProfilePathKey.self] = newValue }
+  }
+
   var settingsWindowIsVisible: Bool {
     get { self[SettingsWindowIsVisibleKey.self] }
     set { self[SettingsWindowIsVisibleKey.self] = newValue }
@@ -60,6 +69,7 @@ struct SettingsRootView: View {
   /// rules as the OLED pane's. These pages name no hardware, so departure
   /// clearing never touches this.
   @State private var keyboardPath: [KeyboardPage] = []
+  @State private var profilePath: [ProfilePage] = []
   /// Selecting a sidebar destination moves focus into the detail column.
   /// Hand-verified only: synthetic keys go to the terminal, not an LSUIElement
   /// app.
@@ -118,9 +128,10 @@ struct SettingsRootView: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .environment(\.oledCarePath, $oledCarePath)
           .environment(\.keyboardPath, $keyboardPath)
+          .environment(\.profilePath, $profilePath)
           .focused($detailFocusAnchor)
-          // ⌘[ pops the current sub-page; ⌘1 onward select sidebar
-          // destinations in render order. Hidden buttons rather than
+          // ⌘[ pops the current sub-page; ⌘1–9 select registered destinations.
+          // Hidden buttons rather than
           // `.commands`, because the `Settings` scene's menu bar is not this
           // view's to edit and a shortcut on a button in the key window's
           // hierarchy fires without being visible.
@@ -128,8 +139,8 @@ struct SettingsRootView: View {
             Group {
               Button("") { popCurrentSubPage() }
                 .keyboardShortcut("[", modifiers: .command)
-              ForEach(Array(orderedDestinations.prefix(9).enumerated()), id: \.offset) { index, destination in
-                Button("") { select(destination) }
+              ForEach(Array(SettingsRegistry.shortcutOrder.enumerated()), id: \.offset) { index, pane in
+                Button("") { select(.pane(pane)) }
                   .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
               }
             }
@@ -172,6 +183,7 @@ struct SettingsRootView: View {
         case let .display(key): subPagePaths[key] = []
         case .pane(.oledCare): oledCarePath = []
         case .pane(.keyboard): keyboardPath = []
+        case .pane(.profiles): profilePath = []
         case .pane: break
         }
         select(destination)
@@ -206,7 +218,10 @@ struct SettingsRootView: View {
     .onChange(of: SettingsOpener.requestID, initial: true) { _, _ in
       if let pending = SettingsOpener.pendingSelection {
         SettingsOpener.pendingSelection = nil
-        selection = pending
+        // Manage Profiles always opens the list, even if Settings is already
+        // showing a profile editor or retained one on a different pane.
+        if pending == .pane(.profiles) { profilePath = [] }
+        selection = resolveRequest(pending)
       }
     }
     // Debug screenshot hook: the window has no URL scheme and cannot be driven
@@ -308,8 +323,16 @@ struct SettingsRootView: View {
     $selection.animation(SettingsTheme.selectionMotion)
   }
 
-  private func select(_ destination: SettingsDestination?) {
-    withAnimation(SettingsTheme.selectionMotion) { selection = destination }
+  private func select(_ destination: SettingsDestination) {
+    withAnimation(SettingsTheme.selectionMotion) { selection = resolveRequest(destination) }
+  }
+
+  /// The old Checkup destination reveals the action even when the Health
+  /// page is already selected and has been scrolled down.
+  private func resolveRequest(_ destination: SettingsDestination) -> SettingsDestination {
+    guard case let .pane(id) = destination else { return destination }
+    if id == .checkup { actions.checkupRevealID = UUID() }
+    return .pane(id.sidebarPane)
   }
 
   /// Resolved from the same `presentation` the title and content are, so the
@@ -410,6 +433,8 @@ struct SettingsRootView: View {
             case let .display(page): pushedPage(page)
             case let .oledCare(page): oledPushedPage(page)
             case let .keyboard(page): keyboardPushedPage(page)
+            case .profiles(.save): ProfileSettingsEditor(profileID: nil)
+            case let .profiles(.edit(id)): ProfileSettingsEditor(profileID: id)
             }
           }
           // The system back item draws at the WINDOW's leading edge, over the
@@ -423,7 +448,7 @@ struct SettingsRootView: View {
 
   /// Whether the stack is PRESENTING a page: a retained path counts only while
   /// its destination is presented. Derived from `currentPathDepth` rather than
-  /// a second read of the three stores, so the hidden root and the window
+  /// a second read of the path stores, so the hidden root and the window
   /// configurator's token cannot disagree about whether a page is on screen.
   private var hasPushedPage: Bool { currentPathDepth > 0 }
 
@@ -592,6 +617,17 @@ struct SettingsRootView: View {
         }
       )
     }
+    if case .pane(.profiles) = selection {
+      return Binding(
+        get: { profilePath.map(SettingsPushedPage.profiles) },
+        set: { newPath in
+          guard case .pane(.profiles) = selection else { return }
+          profilePath = newPath.compactMap {
+            if case let .profiles(page) = $0 { page } else { nil }
+          }
+        }
+      )
+    }
     return Binding(get: { [] }, set: { _ in })
   }
 
@@ -644,7 +680,7 @@ struct SettingsRootView: View {
   /// claimed a push for a display that had left the list, so the token stopped
   /// moving on the pop that actually happened.
   private var currentPathDepth: Int {
-    presentation.pathDepth + oledPresentedDepth + keyboardPresentedDepth
+    presentation.pathDepth + oledPresentedDepth + keyboardPresentedDepth + profilePresentedDepth
   }
 
   /// Presented only while the pane is selected; retained depth counts for
@@ -658,13 +694,8 @@ struct SettingsRootView: View {
     if case .pane(.keyboard) = selection { keyboardPath.count } else { 0 }
   }
 
-  /// Sidebar render order: the registry's panes in section order, then
-  /// `allControlledStates`. The command-number shortcuts index into this, and
-  /// `SettingsRegistry.panes` follows `sections`, so re-sectioning the sidebar
-  /// moves the shortcuts with it.
-  private var orderedDestinations: [SettingsDestination] {
-    SettingsRegistry.panes.map { .pane($0.id) }
-      + model.allControlledStates.map { .display($0.display.persistenceKey) }
+  private var profilePresentedDepth: Int {
+    if case .pane(.profiles) = selection { profilePath.count } else { 0 }
   }
 
   /// Clicking the sidebar row you are already on returns that destination to
@@ -687,6 +718,8 @@ struct SettingsRootView: View {
       oledCarePath = []
     } else if case .pane(.keyboard) = selection, !keyboardPath.isEmpty {
       keyboardPath = []
+    } else if case .pane(.profiles) = selection, !profilePath.isEmpty {
+      profilePath = []
     }
   }
 
@@ -699,6 +732,8 @@ struct SettingsRootView: View {
       oledCarePath.removeLast()
     } else if case .pane(.keyboard) = selection, !keyboardPath.isEmpty {
       keyboardPath.removeLast()
+    } else if case .pane(.profiles) = selection, !profilePath.isEmpty {
+      profilePath.removeLast()
     }
   }
 

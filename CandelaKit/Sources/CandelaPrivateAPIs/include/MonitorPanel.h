@@ -12,14 +12,20 @@
 #ifdef __OBJC__
 #import <Foundation/Foundation.h>
 
+@protocol MPRefreshMode <NSObject>
+@property(readonly) int modeNumber, width, height, pixelsWide, pixelsHigh, fixPtRefreshRate;
+@property(readonly) BOOL isVRR;
+@end
+
 @protocol MPDisplay <NSObject>
+- (id _Nullable)modeWithNumber:(int)number NS_SWIFT_NAME(mode(number:));
 @property(readonly) unsigned int displayID;
 @property(readonly) BOOL hasHDRModes;
 @property BOOL preferHDRModes;
 @end
 
 @protocol MPDisplayMgr <NSObject>
-- (NSArray *)displays;
+- (NSArray * _Null_unspecified)displays;
 - (BOOL)tryLockAccess;
 - (void)unlockAccess;
 @end

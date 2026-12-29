@@ -478,8 +478,8 @@ private struct AnswerableModeBanner: View {
         .foregroundStyle(SettingsTheme.bodyColor)
 
       if let commit = preview.unhonouredCommit {
-        SettingsCaption(verbatim: DisplayModeCopy.recoveryInstruction())
         SettingsCaption(verbatim: DisplayModeCopy.achievedGeometry(commit))
+        SettingsCaption(verbatim: DisplayModeCopy.recoveryInstruction(for: commit))
       }
 
       if let failure = preview.failure {
@@ -541,11 +541,11 @@ private struct AnswerableModeBanner: View {
       ).post()
     }
     .onChange(of: preview.unhonouredCommit) { _, commit in
-      guard let commit else { return }
-      keepFocused = false
-      revertFocused = true
+      keepFocused = preview.canKeep
+      revertFocused = !preview.canKeep
       AccessibilityNotification.Announcement(
-        "\(DisplayModeCopy.previewTitle(canKeep: false)). \(DisplayModeCopy.recoveryInstruction()) \(DisplayModeCopy.spokenAchievedGeometry(commit))"
+        DisplayModeCopy.previewAnnouncement(
+          mode: preview.mode, seconds: preview.secondsRemaining, unhonouredCommit: commit)
       ).post()
     }
     // Driven by the tick this view already re-renders on, never a timer of its own.

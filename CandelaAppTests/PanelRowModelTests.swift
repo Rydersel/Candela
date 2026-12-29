@@ -1014,6 +1014,17 @@ struct CombinedBrightnessRowTests {
     #expect(CombinedBrightness.mean([]) == 0)
   }
 
+  @Test func adjustingOneDisplayMovesTheAverageWithoutChangingTheOthers() {
+    let laptop = Self.state(id: 1, name: "Color LCD", key: "cb-laptop")
+    let external = Self.state(id: 2, name: "Dell", key: "cb-external")
+    let row = CombinedSliderRow(participants: [laptop, external], snapsToStops: false, showsPercent: false)
+    row.setValue(1)
+    laptop.controller.setBrightness(0.5)
+    #expect(row.value == 0.75)
+    #expect(laptop.controller.brightness == 0.5)
+    #expect(external.controller.brightness == 1)
+  }
+
   @Test func aDragWritesOneValueToEveryParticipant() {
     let a = Self.state(id: 2, name: "MAG", key: "cb-mag")
     let b = Self.state(id: 3, name: "Dell", key: "cb-dell")

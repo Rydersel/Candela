@@ -51,6 +51,7 @@ struct KeyboardPane: View {
           "Which keys \(AppInfo.productName) takes, and which display they reach. Lit keys are the ones it is set to take; grey ones go straight to macOS."
       )
       accessibilitySection
+      MediaKeyRecoveryNotice()
       heroSection
       brightnessSection
       volumeSection
@@ -118,7 +119,8 @@ struct KeyboardPane: View {
       brightnessTarget: prefs.multiKeyboardBrightness,
       volumeTarget: prefs.multiKeyboardVolume,
       alternateAccepted: prefs.interceptAlternateBrightnessKeys,
-      accessibilityGranted: model.accessibility.isGranted
+      accessibilityGranted: model.accessibility.isGranted,
+      mediaKeysPaused: model.tapPause != nil || model.isSafeMode
     )
   }
 
@@ -150,14 +152,14 @@ struct KeyboardPane: View {
         // is a `LabeledContent`, so the scaffold's style gives it this window's
         // row grammar for free.
         SettingsCardDivider()
-        KeyboardShortcuts.Recorder("Brightness down:", name: .brightnessDown)
+        recorder("Brightness down:", name: .brightnessDown)
         SettingsCardDivider()
-        KeyboardShortcuts.Recorder("Brightness up:", name: .brightnessUp)
+        recorder("Brightness up:", name: .brightnessUp)
         SettingsCardDivider()
-        KeyboardShortcuts.Recorder("Contrast down:", name: .contrastDown)
+        recorder("Contrast down:", name: .contrastDown)
         SettingsCardDivider()
         SettingRow(Self.modifierHint) {
-          KeyboardShortcuts.Recorder("Contrast up:", name: .contrastUp)
+          recorder("Contrast up:", name: .contrastUp)
         }
         SettingsRowNote("Contrast shortcuts work only on external displays whose contrast \(AppInfo.productName) can control.")
       }
@@ -197,12 +199,12 @@ struct KeyboardPane: View {
 
         if KeyModePolicy.firesCustomShortcuts(prefs.keyboardVolume) {
           SettingsCardDivider()
-          KeyboardShortcuts.Recorder("Volume down:", name: .volumeDown)
+          recorder("Volume down:", name: .volumeDown)
           SettingsCardDivider()
-          KeyboardShortcuts.Recorder("Volume up:", name: .volumeUp)
+          recorder("Volume up:", name: .volumeUp)
           SettingsCardDivider()
           SettingRow(Self.modifierHint) {
-            KeyboardShortcuts.Recorder("Mute:", name: .mute)
+            recorder("Mute:", name: .mute)
           }
         }
       }
@@ -223,6 +225,11 @@ struct KeyboardPane: View {
   private static let modifierHint: LocalizedStringKey =
     "Click a field and press the keys you want. A shortcut has to include ⌘, ⌃, ⌥ or ⇧. A letter or number on its own is ignored, because it would be captured in every app."
 
+  private func recorder(_ title: LocalizedStringKey, name: KeyboardShortcuts.Name) -> some View {
+    KeyboardShortcuts.Recorder(title, name: name)
+      .shortcutValidation { ShortcutAssignments.validate($0, for: name, profiles: model.profiles.profiles) }
+  }
+
   // MARK: - More
 
   /// Every row is always present: a nav row that appears and disappears breaks
@@ -231,7 +238,7 @@ struct KeyboardPane: View {
   private var moreSection: some View {
     SettingsCardSection(title: "More") {
       SettingRow("Turns HDR on or off for the external display under the pointer.") {
-        KeyboardShortcuts.Recorder("Toggle HDR:", name: .toggleHDR)
+        recorder("Toggle HDR:", name: .toggleHDR)
       }
       SettingsCardDivider()
       NavigationRow(
@@ -282,5 +289,46 @@ struct KeyboardPane: View {
     // The persisted key stays inverted (`disableAltBrightnessKeys`);
     // only the label and the accessor are positive.
     actions.prefDidChange(.disableAltBrightnessKeys)
+  }
+}
+
+
+/// Show recovery only when Candela is meant to handle media keys. Missing
+/// Accessibility permission and intentionally disabled keys have their own UI.
+@MainActor
+struct MediaKeyRecoveryNotice: View {
+  @Environment(AppModel.self) private var model
+  @Environment(SettingsActions.self) private var actions
+
+  var body: some View {
+    if let reason = model.tapPause, !model.isSafeMode, model.accessibility.isGranted,
+       AccessibilityPermission.storedModesRequireGrant() {
+      SettingsNotice(symbol: "keyboard") {
+        Text("Media keys are paused")
+          .font(.callout.weight(.medium))
+        SettingsCaption(Self.explanation(reason))
+        if reason != .incompatible {
+          Button("Try Again") { actions.retryMediaKeys() }
+            .buttonStyle(SettingsSecondaryButtonStyle())
+            .accessibilityLabel("Try media keys again")
+            .disabled(model.isResetting)
+        }
+      }
+    }
+  }
+
+  static func explanation(_ reason: AppModel.TapPause) -> LocalizedStringKey {
+    switch reason {
+    case .delayed:
+      "Candela restarted because the keyboard check didn’t finish. It will try again automatically."
+    case .awaitingWake:
+      "After several restarts, Candela paused keyboard control until the next wake or unlock. You can try again now."
+    case .suspended:
+      "Candela waits for your displays to wake and your Mac to unlock. If you’re back, try again."
+    case .failed:
+      "Candela couldn’t start listening for brightness and volume keys. Try again to reconnect."
+    case .incompatible:
+      "This version of Candela can’t read media keys on this Mac. Check for an app update."
+    }
   }
 }

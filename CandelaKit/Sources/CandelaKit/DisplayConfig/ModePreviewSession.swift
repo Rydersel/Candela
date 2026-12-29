@@ -1,13 +1,14 @@
 import CoreGraphics
 import Foundation
+import os
 
 /// The applied-but-unresolved preview a UI renders, and the value an answer
 /// carries back so it can only ever resolve the preview it was given for.
 public struct PreviewedMode: Sendable, Equatable {
   public let displayID: CGDirectDisplayID
   public let mode: DisplayMode
-  /// Latest evidence of a commit that did not achieve its request. Once set,
-  /// this preview offers recovery only; choosing a mode starts a fresh preview.
+  /// Latest evidence of a commit that did not achieve its request. A verified
+  /// late landing can clear an initial framebuffer mismatch.
   /// Answers still match by display and mode, so an older caption cannot block
   /// a revert or bypass recovery-only confirmation.
   public let unhonouredCommit: DisplayConfigError.UnhonouredCommit?
@@ -32,8 +33,8 @@ public struct PreviewedMode: Sendable, Equatable {
 ///
 /// Invariants the safety argument rests on:
 /// - No preview begins until the fallback mode has been read.
-/// - Confirm never commits a mode after a known unhonoured commit. A fresh
-///   preview is required before that mode can be kept.
+/// - A recovery can only become keepable after an initial framebuffer
+///   mismatch is verified on recheck with a fresh countdown.
 /// - A preview stays outstanding until a resolution succeeds, which is why every
 ///   guard asks "is a preview applied?" and never "was an answer given?". A
 ///   throw never invalidates the fallback: a refusal left the display alone, and
@@ -50,6 +51,9 @@ public actor ModePreviewSession {
     let displayIdentity: DisplayConfigIdentity
     /// Updated only after a committed failure; precommit refusals move nothing.
     var unhonouredCommit: DisplayConfigError.UnhonouredCommit?
+    var selection: PublishedModeSelection?
+    var awaitingFramebuffer = false
+    var hasScanout = false
   }
 
   private let configurator: any DisplayConfiguring
@@ -58,6 +62,16 @@ public actor ModePreviewSession {
   private var outstanding: OutstandingPreview?
   private var countdown = PreviewCountdown()
   private var lastOutcome: PreviewOutcome?
+
+  /// Survives expiry so the report can describe the final read even after
+  /// the actor has restored the original mode. Each new preview starts fresh.
+  public struct RecoveryCheck: Sendable {
+    public let number: Int
+    public let achieved: DisplayMode?
+    public let timing: ScanoutTiming?
+    public let verified: Bool
+  }
+  public private(set) var latestRecoveryCheck: RecoveryCheck?
 
   /// Thirty seconds, matching `MirrorPreviewSession`. Fifteen was not long
   /// enough to find and read a confirmation on a display whose text just halved.
@@ -136,7 +150,7 @@ public actor ModePreviewSession {
         // That error describes the OTHER display; `DisplayConfigError` carries no
         // display ID, and widening it would touch every caller.
         if case let .failed(error) = revertOutstanding() { return .failure(error) }
-        guard let read = configurator.currentMode(for: displayID) else {
+        guard let read = configurator.modeForRestoration(for: displayID) else {
           return .failure(DisplayConfigError(cgErrorCode: CGError.failure.rawValue))
         }
         previous = read
@@ -144,7 +158,7 @@ public actor ModePreviewSession {
     } else {
       // Capture before applying: revert restores this exact mode, not
       // whatever macOS considers the default.
-      guard let read = configurator.currentMode(for: displayID) else {
+      guard let read = configurator.modeForRestoration(for: displayID) else {
         // No readable mode means no way back, so refuse the preview.
         return .failure(DisplayConfigError(cgErrorCode: CGError.failure.rawValue))
       }
@@ -152,13 +166,14 @@ public actor ModePreviewSession {
     }
 
     var unhonoured: DisplayConfigError.UnhonouredCommit?
+    var selection: PublishedModeSelection?
     guard displayStillMatches(displayID, identity: displayIdentity) else {
       discard(displayID: displayID)
       lastOutcome = .stale
       return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
     }
     do {
-      try configurator.apply(mode, to: displayID, scope: .preview)
+      selection = try configurator.apply(mode, to: displayID, scope: .preview, matchingVariableRefresh: nil)
     } catch let error as DisplayConfigError {
       // A commit the display did not honour is not a refusal: the display is on a
       // mode nobody picked, and failing here would leave it there with no
@@ -204,8 +219,15 @@ public actor ModePreviewSession {
     outstanding = OutstandingPreview(
       displayID: displayID, previousMode: previous, previewedMode: mode,
       displayIdentity: displayIdentity,
-      unhonouredCommit: unhonoured
+      unhonouredCommit: unhonoured,
+      selection: selection ?? unhonoured?.selection,
+      awaitingFramebuffer: unhonoured != nil && unhonoured?.scanoutTiming == nil
+        && ModeApplyVerification.verdict(requested: mode, achieved: unhonoured?.achieved,
+                                         selection: unhonoured?.selection) == .unhonoured,
+      hasScanout: unhonoured?.hadScanout == true ||
+        (unhonoured != nil && configurator.scanoutTiming(for: displayID) != nil)
     )
+    latestRecoveryCheck = nil
     // Cleared here, not on entry: a begin() that fails establishes nothing, so
     // the last thing that really happened to the display stays the last outcome.
     lastOutcome = nil
@@ -226,6 +248,7 @@ public actor ModePreviewSession {
     outstanding = OutstandingPreview(
       displayID: displayID, previousMode: previousMode, previewedMode: commit.requested,
       displayIdentity: identity, unhonouredCommit: commit)
+    latestRecoveryCheck = nil
     lastOutcome = nil
     countdown.arm(seconds: countdownSeconds)
     return true
@@ -266,8 +289,58 @@ public actor ModePreviewSession {
   /// Call once per second. Returns nil while the countdown runs, and the
   /// outcome when it expires.
   public func tick() -> PreviewOutcome? {
-    guard outstanding != nil, countdown.tick() else { return nil }
-    return revertOutstanding()
+    guard let current = outstanding, countdown.isArmed else { return nil }
+    let expired = countdown.tick()
+    // Screen notifications can all arrive before readback settles. Use the
+    // existing clock for two early reads, then the final check at expiry.
+    // Only a verified late change can restart the confirmation window.
+    if current.awaitingFramebuffer {
+      let elapsed = countdownSeconds - countdown.remaining
+      if expired || elapsed == 1 || elapsed == 3 {
+        if recheckRecovery(on: current.displayID) { return nil }
+      }
+    }
+    return expired ? revertOutstanding() : nil
+  }
+
+  /// Only a late initial apply can become a normal preview. A failed Keep,
+  /// failed restore, or timing mismatch must retain the original way back.
+  @discardableResult
+  public func recheckRecovery(on displayID: CGDirectDisplayID) -> Bool {
+    guard let item = outstanding, item.displayID == displayID, item.awaitingFramebuffer,
+          let commit = item.unhonouredCommit, commit.scanoutTiming == nil,
+          displayStillMatches(displayID, identity: item.displayIdentity) else { return false }
+    let mode = item.previewedMode
+    let achieved = configurator.achievedMode(for: displayID)
+    let timing = configurator.scanoutTiming(for: displayID)
+    if timing != nil { outstanding?.hasScanout = true }
+    let matches = ModeApplyVerification.verdict(requested: mode, achieved: achieved, selection: commit.selection) == .honoured
+    // Revealed modes are staged by ID. A different handle with identical
+    // geometry cannot authorize Keep, just as on the initial apply.
+    let sameHandle = !mode.isRevealed || achieved?.ioModeID == mode.ioModeID
+    let verified = matches && sameHandle && (timing == nil ? !item.hasScanout : ScanoutVerification.verdict(
+      requested: mode, nativePixels: configurator.nativePixels(for: displayID), timing: timing) == .verified)
+    guard displayStillMatches(displayID, identity: item.displayIdentity) else { return false }
+    func geometry(_ value: DisplayMode) -> String {
+      "\(value.logicalWidth)x\(value.logicalHeight) px\(value.pixelWidth)x\(value.pixelHeight) @\(value.refreshHz)Hz"
+    }
+    let details = "requested \(geometry(mode)), reports \(achieved.map(geometry) ?? "nothing"), "
+      + "timing \(timing?.diagnosticDescription ?? "unreadable"), verified \(verified)"
+    Logger(subsystem: "com.rydersel.Candela", category: "topology").notice(
+      "Resolution recheck on display \(displayID): \(details, privacy: .public)")
+    latestRecoveryCheck = RecoveryCheck(
+      number: (latestRecoveryCheck?.number ?? 0) + 1, achieved: achieved, timing: timing, verified: verified)
+    if verified {
+      outstanding?.unhonouredCommit = nil
+      outstanding?.awaitingFramebuffer = false
+      countdown.arm(seconds: countdownSeconds)
+      lastOutcome = nil
+    } else {
+      outstanding?.unhonouredCommit = .init(
+        requested: mode, achieved: achieved, hadScanout: item.hasScanout || timing != nil,
+        selection: commit.selection)
+    }
+    return verified
   }
 
   // MARK: - Private
@@ -276,6 +349,9 @@ public actor ModePreviewSession {
   /// the session's own decisions, not a person's answer. Only answers go stale.
   private func revertOutstanding() -> PreviewOutcome {
     guard let outstanding else { return lastOutcome ?? .reverted }
+    // Even a refusal before the restore commits must not turn a requested
+    // revert into a Keep offer on a later display notification.
+    self.outstanding?.awaitingFramebuffer = false
     return resolve(
       applying: outstanding.previousMode, to: outstanding.displayID, success: .reverted,
       restoring: true
@@ -313,11 +389,24 @@ public actor ModePreviewSession {
       if restoring {
         try configurator.restore(mode, to: displayID, scope: .session)
       } else {
-        try configurator.apply(mode, to: displayID, scope: .session)
+        // A late match can disappear before the user sees it. Compare the
+        // two live readings, since one picker row can represent two modes.
+        if let check = latestRecoveryCheck, check.verified {
+          let live = configurator.achievedMode(for: displayID)
+          guard live == check.achieved else {
+            throw DisplayConfigError(unhonouredCommit: .init(
+              requested: mode, achieved: live, hadScanout: outstanding?.hasScanout == true,
+              selection: outstanding?.selection))
+          }
+        }
+        _ = try configurator.apply(mode, to: displayID, scope: .session,
+                                   matchingVariableRefresh: outstanding?.selection?.variable)
       }
     } catch let error as DisplayConfigError {
       if let commit = error.unhonouredCommit {
+        outstanding?.awaitingFramebuffer = false
         outstanding?.unhonouredCommit = commit
+        latestRecoveryCheck = nil
         guard displayStillMatches(displayID, identity: displayIdentity) else {
           discard(displayID: displayID)
           lastOutcome = .failed(error)

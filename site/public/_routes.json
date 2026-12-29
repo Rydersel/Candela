@@ -3,6 +3,7 @@
   "include": [
     "/",
     "/privacy/*",
+    "/docs/*",
     "/guides/*",
     "/research/*",
     "/analytics/*",
