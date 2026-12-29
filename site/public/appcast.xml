@@ -12,6 +12,101 @@
     <description>Update feed for Candela.</description>
     <language>en</language>
     <item>
+      <title>Version 1.1.0</title>
+      <pubDate>Tue, 29 Dec 2026 20:37:09 +0000</pubDate>
+      <sparkle:version>1.1.0</sparkle:version>
+      <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="markdown"><![CDATA[
+## New
+
+### Command-line interface (CLI)
+
+- Use the new `candela` command to control your displays and keep your Mac awake from Terminal, over SSH or through an AI coding agent.
+- AI agents and scripts can use `--json` to see which controls each display supports and check the results of a change.
+- Set brightness, contrast and volume or adjust them in steps. Try `candela display brightness primary -5` to dim your main display by five percentage points.
+- Mute a monitor or toggle HDR on supported displays.
+- Preview a resolution and refresh rate together. Candela reverts the change unless you confirm it on your Mac.
+- List saved profiles and apply one by name. Use `--dry-run` to check a profile or resolution change before applying it.
+- Check active jobs, battery level, power source and lid position with `candela status`.
+
+### Automation for AI agents and scripts
+
+- Install the Candela agent skill with one click in Settings → Automation. It teaches compatible AI agents how to check permissions, control displays and keep your Mac awake only while a local job runs.
+- Choose a different skills folder or use Copy Agent Instructions to paste the same guidance into a chat.
+- Install the CLI separately in the same pane. Local commands are off by default, and you choose what agents and scripts can read and change.
+- Keep your Mac awake while the screens sleep. Run `candela awake --max 8h -- make build` and Candela releases its hold as soon as the build finishes, even hours early.
+- Set time and battery limits, require external power or allow jobs to keep the screens on or run with the lid closed.
+- Run several jobs at once. Each job can release its own hold without interrupting the others or a manual timer.
+- See the active job count in the menu bar. Review recent sessions or end one or all automated holds in Automation.
+- Check permissions, helper setup and the connection to Candela with `candela doctor`.
+
+### Display profiles
+
+- Save your current setup and switch profiles from the menu bar. Manage them in Settings → Profiles.
+- Assign a keyboard shortcut to a profile and switch to it from any app.
+- Choose what to save for each display. An Evening profile can dim both monitors and lower the volume on just one.
+- Save brightness, contrast, volume, resolution and refresh rate together, or save HDR on its own for that display.
+- Choose Read levels to fill in missing monitor readings.
+- Review missing displays and unavailable settings before switching. After switching in the app, Undo skips settings you’ve adjusted since.
+
+### Keep Awake with the lid closed
+
+- Set an end time in the menu bar and close your MacBook while it keeps working.
+- Setup explains why Candela needs a background helper and guides you through approval in System Settings.
+- Quitting Candela ends automated sessions. Manual lid timers keep running until the time you set. The helper restores normal sleep when the last timer or job ends.
+
+### Diagnostics and recovery
+
+- In Diagnostics or a copied report, compare the resolution and refresh rate Candela requested with what macOS reported and what’s active now.
+- If media keys pause after a restart, Keyboard and Diagnostics explain why and let you try again.
+
+## Changed
+
+- Open the new [Candela docs](https://candela.fyi/docs/) from **Settings → About → Support** to search setup guides, CLI examples and troubleshooting steps.
+- The All displays slider now labels the average brightness. Drag it to set the same level on all included displays.
+- Candela stops polling brightness while your screens sleep, even if your Mac stays awake for a job. Polling resumes after Candela checks which displays returned.
+- When an update is available, Settings shows a badge beside About. Choose Show Update to review it.
+- Run a checkup and filter past reports by display on the same Health page. Press ⌘5 to jump there.
+- OLED Care groups brightness measurement, app tracking and hours of use with each display’s dimming settings.
+- Candela removes duplicate resolutions in one pass, down from as many as three. In a test with 300 display modes, each pass took 70% less time than in 1.0.7.
+- While you move the pointer, OLED Care reuses window positions for up to a second and still responds to hover right away.
+- OLED Care mapped windows to heat map cells in 58% less time than 1.0.7 in a 36-window test.
+- OLED Care calculates an enrolled display’s health summary once per page update, down from three times in 1.0.7.
+- When the battery is low, OLED Care checks the charge once every five seconds for all displays. It stops checking window positions for regional dimming once the last sample expires.
+
+## Fixed
+
+- Fixed a bug that could leave the monitor list out of date after wake if your Mac fell asleep during a display check.
+- Resolved a timing issue where a late monitor reply could block a fresh check for volume and mute support after reconnection.
+- Fixed an issue where choosing a new refresh rate could enable variable refresh even when a fixed rate was available. Changing only the resolution now preserves your refresh setting when supported.
+- Corrected a mix-up between fixed and variable refresh modes with the same maximum rate. Keep could save the wrong mode, and Revert or the countdown could restore the wrong one.
+- Fixed an edge case where clicking Keep or Revert on an earlier preview could affect a replacement monitor using the same resolution.
+- Fixed a bug that could leave Revert as the only option after a slow resolution change. Once Candela verifies the new mode, you have 30 seconds to decide. Keep checks that the mode is still active. ([#182](https://github.com/Rydersel/Candela/issues/182))
+- Fixed an issue where Diagnostics could show “none recorded” after a failed resolution preview. Each display’s last failure stays visible after you revert. ([#181](https://github.com/Rydersel/Candela/issues/181))
+- Fixed a bug that could leave a monitor dimmed after wake or reconnection if OLED Care had lowered its brightness.
+- Fixed an issue where OLED Care could dim or black out a display immediately after wake if the idle timer reset just before sleep.
+- Fixed a delay in idle dimming when you locked your Mac right after wake.
+- Resolved a brightness sync issue where a delayed adjustment could make other screens jump back toward their previous brightness.
+- Corrected a stale slider reading when the built-in display returned to its previous brightness after wake.
+- Fixed a bug where pressing a brightness key after a change in Control Center or an automatic adjustment could move the slider without changing screen brightness.
+- Fixed an issue where a floating panel could send brightness shortcuts to the wrong display when targeting the active window.
+- Fixed a bug that left the last reading in the Heat Map’s “Right now” view after you deleted a display’s exposure history.
+- Fixed a bug that counted skipped lock-screen dimming as time spent dimmed.
+- Corrected inflated panel hours for apps whose windows lined up with the edge of a heat map cell.
+- Fixed a timer bug during the repeated hour when clocks fall back. Editing the minutes could move a Keep Awake or Pause Dimming timer back an hour.
+- Resolved a shortcut conflict that could trigger two controls at once. Candela now warns you before you assign a conflicting shortcut.
+- Fixed a bug where a contrast shortcut could affect every external monitor when the built-in display was the brightness target.
+- Fixed an issue that could leave media keys unresponsive if you woke or unlocked your Mac while Candela was restarting.
+- Fixed an edge case where OLED Care could skip lock-screen dimming if Candela started while your Mac was already locked.
+]]></description>
+      <sparkle:fullReleaseNotesLink>https://github.com/Rydersel/Candela/releases</sparkle:fullReleaseNotesLink>
+      <enclosure
+        url="https://github.com/Rydersel/Candela/releases/download/v1.1.0/Candela-1.1.0.zip"
+        sparkle:edSignature="2QDXKtNQuiwV3mePqpO8x/1+Vg+u4GWMOIkO2pm8GEijnnlItZnpvkoCDM4x6gFzMWhKuGSV9p2/TYdZ5DBbDQ==" length="4449499"
+        type="application/octet-stream"/>
+    </item>
+    <item>
       <title>Version 1.0.7</title>
       <pubDate>Tue, 15 Dec 2026 18:18:44 +0000</pubDate>
       <sparkle:version>1.0.7</sparkle:version>
