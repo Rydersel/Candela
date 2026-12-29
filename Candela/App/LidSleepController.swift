@@ -184,11 +184,9 @@ final class LidSleepController {
   }
 
   /// Noninteractive requests can never register, upgrade or start a manual hold.
-  func automation(until deadline: Date?, renewing: Bool) async -> LidSleepStatus {
-    guard automationAvailable else { return LidSleepStatus(failure: .unavailable) }
-    return await withCheckedContinuation { continuation in
-      send(.automation(deadline, renewing: renewing)) { continuation.resume(returning: $0) }
-    }
+  func automation(until deadline: Date?, renewing: Bool, reply: @escaping Reply) {
+    guard automationAvailable else { return reply(LidSleepStatus(failure: .unavailable)) }
+    send(.automation(deadline, renewing: renewing), reply)
   }
 
   /// Query the helper without refreshing the menu or starting a display hold.
@@ -479,8 +477,8 @@ final class LidSleepController {
     let finish: @Sendable (LidSleepStatus) -> Void = { result in
       PanelMenu.performDuringTracking { deliver(result) }
     }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
-      deliver(LidSleepStatus(failure: .unavailable))
+    DispatchQueue.global().asyncAfter(deadline: .now() + 12) {
+      finish(LidSleepStatus(failure: .unavailable))
     }
     // XPC invokes errors on its own queue. Only the delivery block above
     // runs on the main actor, including when the helper is unreachable.

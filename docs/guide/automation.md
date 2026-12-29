@@ -68,7 +68,7 @@ values private. A list shows names and deadlines and omits stop IDs.
 
 Click the active session count in the menu bar to end one or all automated sessions. Automation also shows the last 20 ended sessions from this launch. Ending a session releases the hold and leaves the command running.
 
-If the script disappears, the time limit still applies. Quitting Candela releases automated holds. After a crash the helper attempts to restore normal sleep within 45 seconds. A [manual lid timer](everyday-controls.md#keep-the-mac-awake-with-the-lid-closed) can outlive the app.
+If the script disappears, the time limit still applies. Quitting or updating Candela ends automated sessions. The helper releases automated lid holds when it detects that Candela has exited, even after a crash. If it can’t confirm the exit, the hold expires within 45 seconds of the last renewal. A [manual lid timer](everyday-controls.md#keep-the-mac-awake-with-the-lid-closed) keeps its own deadline.
 
 ## Access and troubleshooting
 

@@ -4,10 +4,21 @@ import Foundation
 /// One bounded, newline-delimited JSON request per connection. Only the command
 /// handler runs on the main actor. A slow peer can't stall the menu or the timers.
 final class AutomationServer {
-  // The connection check must not escape the handler. The descriptor can
-  // be recycled for another client immediately after writing the reply.
-  typealias Handler = @MainActor @Sendable (Data, @Sendable () -> Bool) async -> Data
+  typealias Handler = @MainActor @Sendable (Data, @escaping @MainActor @Sendable () -> Bool) async -> Data
   private let listener: DispatchSourceRead
+
+  // A helper callback may retain the check. Retire it before the descriptor
+  // can be closed and recycled for another client.
+  @MainActor private final class Connection {
+    var descriptor: Int32?
+    init(_ descriptor: Int32) { self.descriptor = descriptor }
+
+    func isConnected() -> Bool {
+      guard let descriptor else { return false }
+      var byte: UInt8 = 0
+      return recv(descriptor, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == -1 && errno == EAGAIN
+    }
+  }
 
   init(path: String = AutomationEndpoint.path, handle: @escaping Handler) throws {
     var address = sockaddr_un()
@@ -65,16 +76,14 @@ final class AutomationServer {
         Task { @MainActor in
           // Never begin a queued command after the caller has given up.
           // Leave room for the helper reply inside the CLI’s 30 s timeout.
-          let isConnected: @Sendable () -> Bool = {
-            var byte: UInt8 = 0
-            return recv(client, &byte, 1, MSG_PEEK | MSG_DONTWAIT) == -1 && errno == EAGAIN
-          }
-          guard received.duration(to: .now) < .seconds(15), isConnected() else {
+          let connection = Connection(client)
+          guard received.duration(to: .now) < .seconds(15), connection.isConnected() else {
             close(client)
             slots.signal()
             return
           }
-          let response = await handle(request, isConnected)
+          let response = await handle(request) { connection.isConnected() }
+          connection.descriptor = nil
           DispatchQueue.global().async {
             Self.write(response, to: client)
             close(client)

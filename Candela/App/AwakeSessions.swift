@@ -1,8 +1,10 @@
+import AppKit
 import CandelaKit
 import Foundation
 import IOKit.ps
 import IOKit.pwr_mgt
 import Observation
+import os
 
 /// Process-local holds, separate from the menu's Keep Awake switch. Each
 /// assertion expires in powerd too, even if the app stops servicing timers.
@@ -77,6 +79,10 @@ final class AwakeSessions {
     let expires: ContinuousClock.Instant
     let key: String?
     let duration: TimeInterval
+    // The helper can approve a job while its caller is still suspended.
+    // A retry with the same key can claim it too. Once a caller returns,
+    // the session is independent of the connection.
+    var pendingCallers: [@MainActor () -> Bool]?
   }
 
   private struct Lease {
@@ -103,7 +109,7 @@ final class AwakeSessions {
   @ObservationIgnored private var awaitingRelease: [Session] = []
   @ObservationIgnored private var timer: Timer?
   @ObservationIgnored private var busy = false
-  @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
+  @ObservationIgnored private var waiters: [@MainActor () -> Void] = []
 
   init(lidSleep: LidSleepController?, policy: @escaping () -> AutomationPolicy,
        now: @escaping () -> Date = Date.init,
@@ -128,16 +134,27 @@ final class AwakeSessions {
     return result == kIOReturnSuccess ? id : nil
   }
 
-  // XPC yields the main actor. Serialize changes across that suspension so a
-  // late helper reply cannot revive a revoked hold or overlap another start.
-  private func enter() async {
-    if busy { await withCheckedContinuation { waiters.append($0) } }
-    else { busy = true }
+  // A helper reply may arrive while a nested menu loop is starving tasks.
+  // Queue the changes themselves, never hand the gate to a suspended caller.
+  private func serialized<T: Sendable>(
+    _ change: @escaping @MainActor (@escaping @MainActor (T) -> Void) -> Void
+  ) async -> T {
+    await withCheckedContinuation { continuation in
+      let run = { @MainActor [self] in
+        change { result in
+          self.leave()
+          continuation.resume(returning: result)
+        }
+      }
+      if busy { waiters.append(run) }
+      else { busy = true; run() }
+    }
   }
 
   private func leave() {
+    if !waiters.isEmpty { return waiters.removeFirst()() }
+    busy = false
     schedule()
-    if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
   }
 
   private func schedule() {
@@ -147,10 +164,17 @@ final class AwakeSessions {
     let next = active.map(\.deadline).min()
     let interval = min(5, max(0.01, next?.timeIntervalSince(now()) ?? 5))
     let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
-      Task { @MainActor in await self?.refresh() }
+      // Keep the whole tick on the tracking loop. Any ongoing change
+      // reschedules the timer when its last helper request completes.
+      MainActor.assumeIsolated {
+        guard let self, !self.busy else { return }
+        self.busy = true
+        self.reconcile { self.leave() }
+      }
     }
     self.timer = timer
     RunLoop.main.add(timer, forMode: .common)
+    RunLoop.main.add(timer, forMode: .eventTracking)
   }
 
   private func denial(seconds: TimeInterval, display: Bool, lidClosed: Bool, power: Supply) -> AutomationError? {
@@ -179,15 +203,45 @@ final class AwakeSessions {
   }
 
   func start(name: String, seconds: TimeInterval, display: Bool, lidClosed: Bool,
-             key: String? = nil, isConnected: () -> Bool = { true }) async throws -> Session {
+             key: String? = nil, isConnected: @escaping @MainActor () -> Bool = { true }) async throws -> Session {
+    // A run-loop callback has no access to the original Task's cancellation.
+    let cancelled = OSAllocatedUnfairLock(initialState: false)
+    let result: Result<Session, Error> = await withTaskCancellationHandler {
+      await serialized { [self] finish in
+        reconcile { [self] in
+          do {
+            try begin(name: name, seconds: seconds, display: display, lidClosed: lidClosed, key: key,
+                      connected: { !cancelled.withLock { $0 } && isConnected() }, finish: finish)
+          } catch { finish(.failure(error)) }
+        }
+      }
+    } onCancel: { cancelled.withLock { $0 = true } }
+    let item = try result.get()
+    // Menu tracking can delay this continuation past a timeout or a stop.
+    guard !Task.isCancelled, isConnected() else {
+      cancelled.withLock { $0 = true }
+      if holds[item.id]?.pendingCallers != nil { await refresh() }
+      throw AutomationError("interrupted", "The caller disconnected before Keep Awake could start.")
+    }
+    guard let hold = holds[item.id] else {
+      throw AutomationError("interrupted", "The session ended during setup.")
+    }
+    guard item.deadline > now(), hold.expires > clock() else {
+      await refresh()
+      throw AutomationError("expired", "The session expired during setup.")
+    }
+    holds[item.id]?.pendingCallers = nil
+    return item
+  }
+
+  private func begin(name: String, seconds: TimeInterval, display: Bool, lidClosed: Bool, key: String?,
+                     connected: @escaping @MainActor () -> Bool,
+                     finish: @escaping @MainActor (Result<Session, Error>) -> Void) throws {
     func checkCaller() throws {
-      guard !Task.isCancelled, isConnected() else {
+      guard connected() else {
         throw AutomationError("interrupted", "The caller disconnected before Keep Awake could start.")
       }
     }
-    await enter()
-    defer { leave() }
-    await reconcile()
     // A prior job's helper request can outlast this client's timeout.
     try checkCaller()
     let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -207,7 +261,8 @@ final class AwakeSessions {
             holds[item.id]?.duration == seconds else {
         throw AutomationError("key_conflict", "This key belongs to a different session.")
       }
-      return item
+      holds[item.id]?.pendingCallers?.append(connected)
+      return finish(.success(item))
     }
     guard active.count < 64 else { throw AutomationError("session_limit", "End an active session first.") }
     let start = now()
@@ -217,55 +272,59 @@ final class AwakeSessions {
     guard let assertion = acquire(display, seconds) else {
       throw AutomationError("assertion_failed", "macOS refused the Keep Awake request.")
     }
-    do {
-      if lidClosed {
-        try await updateLease(adding: item)
-        if let error = denial(seconds: seconds, display: display, lidClosed: true, power: supply()) {
+    func accept(_ failure: AutomationError?) {
+      do {
+        if let failure { throw failure }
+        if lidClosed, let error = denial(seconds: seconds, display: display, lidClosed: true, power: supply()) {
           throw error
         }
+        // Power management and the helper can both take time. Roll back
+        // only this proposed hold. An idempotent retry returns above.
+        try checkCaller()
+        guard now() < item.deadline, clock() < expires else {
+          throw AutomationError("expired", "The session expired during setup.")
+        }
+      } catch {
+        release(assertion)
+        if lidClosed { return reconcile { finish(.failure(error)) } }
+        return finish(.failure(error))
       }
-      // Power management and the helper can both take time. Roll back
-      // only this proposed hold. An idempotent retry returns above.
-      try checkCaller()
-      guard now() < item.deadline, clock() < expires else {
-        throw AutomationError("expired", "The session expired during setup.")
-      }
-    } catch {
-      release(assertion)
-      if lidClosed { await reconcile() }
-      throw error
+      holds[item.id] = Hold(assertion: assertion, expires: expires, key: key, duration: seconds,
+                            pendingCallers: [connected])
+      active.append(item)
+      finish(.success(item))
     }
-    holds[item.id] = Hold(assertion: assertion, expires: expires, key: key, duration: seconds)
-    active.append(item)
-    return item
+    if lidClosed { updateLease(adding: item, completion: accept) }
+    else { accept(nil) }
   }
 
   func stop(id: String) async throws {
-    await enter()
-    defer { leave() }
-    if let item = active.first(where: { $0.id == id }) {
-      end(item, reason: "Stopped")
-    } else if !awaitingRelease.contains(where: { $0.id == id }) {
-      if history.contains(where: { $0.id == id }) { return }
-      throw AutomationError("not_found", "No active session has that ID.")
+    let failure: AutomationError? = await serialized { [self] finish in
+      if let item = active.first(where: { $0.id == id }) {
+        end(item, reason: "Stopped")
+      } else if !awaitingRelease.contains(where: { $0.id == id }) {
+        if history.contains(where: { $0.id == id }) { return finish(nil) }
+        return finish(AutomationError("not_found", "No active session has that ID."))
+      }
+      reconcile { [self] in
+        if awaitingRelease.contains(where: { $0.id == id }) {
+          return finish(AutomationError("lid_unavailable", errorMessage ?? "Waiting for lid-closed Keep Awake to end."))
+        }
+        finish(nil)
+      }
     }
-    await reconcile()
-    if awaitingRelease.contains(where: { $0.id == id }) {
-      throw AutomationError("lid_unavailable", errorMessage ?? "Waiting for lid-closed Keep Awake to end.")
-    }
+    if let failure { throw failure }
   }
 
   func stopAll() async {
-    await enter()
-    defer { leave() }
-    for item in active { end(item, reason: "Stopped") }
-    await reconcile()
+    await serialized { [self] finish in
+      for item in active { end(item, reason: "Stopped") }
+      reconcile { finish(()) }
+    }
   }
 
   func refresh() async {
-    await enter()
-    defer { leave() }
-    await reconcile()
+    await serialized { [self] finish in reconcile { finish(()) } }
   }
 
   private func end(_ item: Session, reason: String) {
@@ -284,50 +343,63 @@ final class AwakeSessions {
     if history.count > 20 { history.removeLast() }
   }
 
-  private func reconcile() async {
+  private func reconcile(completion: @escaping @MainActor () -> Void) {
     if !active.isEmpty {
       let power = supply()
       for item in active {
         guard let hold = holds[item.id] else { continue }
         if item.deadline <= now() || hold.expires <= clock() {
           end(item, reason: "Expired")
+        } else if let callers = hold.pendingCallers, !callers.contains(where: { $0() }) {
+          end(item, reason: "Caller disconnected")
         } else if let failure = denial(seconds: hold.duration, display: item.display,
                                        lidClosed: item.lidClosed, power: power) {
           end(item, reason: failure.message)
         }
       }
     }
-    do {
-      try await updateLease()
-    } catch {
+    func finish() {
+      // Never acknowledge a stop from history before the helper has either
+      // released the lease, shortened it for the remaining jobs, or timed out.
+      if lease == nil || active.contains(where: \.lidClosed) {
+        for item in awaitingRelease { record(item) }
+        awaitingRelease.removeAll()
+      }
+      completion()
+    }
+    updateLease { [self] error in
+      guard let error else { return finish() }
       let renewing = active.contains(where: \.lidClosed)
       for item in active where item.lidClosed { end(item, reason: error.localizedDescription) }
       errorMessage = error.localizedDescription
-      if renewing {
-        // A lost renewal reply may still have extended the helper's lease.
-        do { try await updateLease() } catch { errorMessage = error.localizedDescription }
+      guard renewing else { return finish() }
+      // A lost renewal reply may still have extended the helper's lease.
+      updateLease { [self] error in
+        if let error { errorMessage = error.localizedDescription }
+        finish()
       }
-    }
-    // Never acknowledge a stop from history before the helper has either
-    // released the lease, shortened it for the remaining jobs, or timed out.
-    if lease == nil || active.contains(where: \.lidClosed) {
-      for item in awaitingRelease { record(item) }
-      awaitingRelease.removeAll()
     }
   }
 
-  private func updateLease(adding proposed: Session? = nil) async throws {
-    guard let lidSleep else { return }
+  private func updateLease(adding proposed: Session? = nil,
+                           completion: @escaping @MainActor (AutomationError?) -> Void) {
+    guard let lidSleep else { return completion(nil) }
     let latest = (active.filter(\.lidClosed).map(\.deadline) + [proposed?.deadline].compactMap { $0 }).max()
     let sent = clock()
     let sentAt = now()
     if let latest {
       if let lease, lease.deadline <= latest, sent < lease.renewAt,
-         lease.deadline == latest || lease.deadline.timeIntervalSince(now()) > 25 { return }
+         lease.deadline == latest || lease.deadline.timeIntervalSince(now()) > 25 { return completion(nil) }
     } else if lease == nil {
-      return
+      return completion(nil)
     }
-    let result = await lidSleep.automation(until: latest, renewing: lease != nil)
+    lidSleep.automation(until: latest, renewing: lease != nil) { [self] result in
+      completion(receiveLease(result, requested: latest, sent: sent, sentAt: sentAt))
+    }
+  }
+
+  private func receiveLease(_ result: LidSleepStatus, requested latest: Date?,
+                            sent: ContinuousClock.Instant, sentAt: Date) -> AutomationError? {
     guard result.failure == nil, (latest != nil) == (result.deadline != nil) else {
       if let latest, result.failure == .unavailable {
         // A timeout cannot tell whether the helper applied the request. Stop
@@ -337,14 +409,14 @@ final class AwakeSessions {
       } else if latest == nil, result.failure == .unavailable, let lease, lease.expires <= clock() {
         self.lease = nil
         errorMessage = nil
-        return
+        return nil
       }
       let message = switch result.failure {
       case .alreadyDisabled: "Sleep is already disabled outside Candela."
       case .restoreFailed: "Candela couldn’t restore sleep yet. The helper will retry."
       default: "Candela couldn’t confirm lid-closed Keep Awake. Check the background helper."
       }
-      throw AutomationError("lid_unavailable", message)
+      return AutomationError("lid_unavailable", message)
     }
     // Renew from send time, even if the wall clock moved back. A missed
     // release is bounded from reply time to allow for time spent in XPC.
@@ -354,5 +426,6 @@ final class AwakeSessions {
                    expires: clock().advanced(by: .seconds(LidSleepIPC.leaseSeconds)))
     }
     errorMessage = nil
+    return nil
   }
 }

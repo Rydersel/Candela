@@ -1,3 +1,4 @@
+import AppKit
 import CandelaKit
 import Foundation
 import Testing
@@ -15,6 +16,10 @@ struct AwakeSessionsTests {
     var refuse = false
     var revokeDuringSetup = false
     var approved = true
+    var replyDuringTracking = false
+    var delayNextReply = false
+    var connected = true
+    var pendingReply: (@MainActor @Sendable () -> Void)?
     lazy var lid: LidSleepController = {
       let controller = LidSleepController(serviceStatus: { [unowned self] in approved ? .enabled : .requiresApproval },
         register: { Issue.record("Automation must not register a helper") }, send: { [unowned self] request, reply in
@@ -26,7 +31,12 @@ struct AwakeSessionsTests {
           leases.append(end)
           if revokeDuringSetup { policy.enabled = false }
           if refuse { return reply(LidSleepStatus(failure: .unavailable)) }
-          reply(LidSleepStatus(deadline: end.map { min($0, now.addingTimeInterval(LidSleepIPC.leaseSeconds)) }))
+          let result = LidSleepStatus(deadline: end.map { min($0, now.addingTimeInterval(LidSleepIPC.leaseSeconds)) })
+          if delayNextReply {
+            delayNextReply = false
+            pendingReply = { reply(result) }
+          } else if replyDuringTracking { PanelMenu.performDuringTracking { reply(result) } }
+          else { reply(result) }
         })
       controller.refresh(keepAwake: KeepAwake(holder: TestPowerAssertion()))
       return controller
@@ -48,6 +58,153 @@ struct AwakeSessionsTests {
                key: String? = nil) async throws -> AwakeSessions.Session {
       try await sessions.start(name: "Build", seconds: seconds, display: display, lidClosed: lid, key: key)
     }
+
+    func takeReply() async throws -> @MainActor @Sendable () -> Void {
+      let limit = ContinuousClock.now.advanced(by: .seconds(3))
+      while pendingReply == nil && ContinuousClock.now < limit { await Task.yield() }
+      defer { pendingReply = nil }
+      return try #require(pendingReply)
+    }
+
+    func track(until done: () -> Bool) {
+      let deadline = Date().addingTimeInterval(0.3)
+      // Keep the mode alive between replies. A timer alone doesn't return
+      // control to run(mode:before:), so check the condition in short slices.
+      let anchor = Timer(fire: deadline, interval: 0, repeats: false) { _ in }
+      RunLoop.main.add(anchor, forMode: .eventTracking)
+      defer { anchor.invalidate() }
+      while !done() && Date() < deadline {
+        guard RunLoop.main.run(mode: .eventTracking, before: Date().addingTimeInterval(0.005)) else { break }
+      }
+    }
+  }
+
+  @Test func menuTrackingKeepsRenewingAndRevokesTheHoldOnBattery() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    let job = try await rig.start(lid: true)
+    // Stagger ordinary deadlines so each real one-shot timer is due in
+    // 10 ms, while each tick advances both injected clocks by 20 seconds.
+    for seconds in [0.01, 20.01, 40.01] { _ = try await rig.start(seconds) }
+    rig.replyDuringTracking = true
+    for count in 2...3 {
+      rig.now.addTimeInterval(20)
+      rig.instant = rig.instant.advanced(by: .seconds(20))
+      rig.track { rig.leases.count >= count }
+      try #require(rig.leases.count == count)
+      #expect(rig.leases.last == .some(job.deadline))
+    }
+    rig.supply = .battery(10)
+    rig.track { rig.sessions.history.contains { $0.id == job.id } }
+    #expect(rig.sessions.active.isEmpty)
+    #expect(rig.released.sorted() == [1, 2, 3, 4])
+    #expect(rig.leases.last == .some(nil))
+  }
+
+  @Test func openingMenuDuringSetupDoesNotStrandQueuedStopOrRenewal() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    let first = try await rig.start(24, lid: true)
+    let other = try await rig.start()
+    _ = try await rig.start(0.02)
+    rig.delayNextReply = true
+    let start = Task { try await rig.start(lid: true) }
+    let reply = try await rig.takeReply()
+    var stopping = false
+    let stop = Task {
+      stopping = true
+      try await rig.sessions.stop(id: other.id)
+    }
+    let limit = ContinuousClock.now.advanced(by: .seconds(3))
+    while !stopping && ContinuousClock.now < limit { await Task.yield() }
+    #expect(stopping)
+    rig.replyDuringTracking = true
+    PanelMenu.performDuringTracking(reply)
+    rig.track { rig.sessions.history.contains { $0.id == other.id } }
+    #expect(!rig.sessions.active.contains { $0.id == other.id })
+    rig.now.addTimeInterval(20)
+    rig.instant = rig.instant.advanced(by: .seconds(20))
+    rig.track { rig.leases.count >= 3 }
+    #expect(rig.leases.count == 3)
+    #expect(rig.sessions.active.contains { $0.id == first.id })
+    _ = try await start.value
+    try await stop.value
+    await rig.sessions.stopAll()
+  }
+
+  @Test func cancellingWhileTheHelperIsStartingRollsBackTheHold() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    rig.delayNextReply = true
+    let start = Task { try await rig.start(lid: true) }
+    let reply = try await rig.takeReply()
+    start.cancel()
+    reply()
+    await #expect(throws: AutomationError.self) { try await start.value }
+    #expect(rig.sessions.active.isEmpty)
+    #expect(rig.released == [1])
+    #expect(rig.leases.last == .some(nil))
+  }
+
+  @Test func callerLostAfterApprovalReleasesOnlyItsUnclaimedHoldDuringTracking() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    let existing = try await rig.start(0.02)
+    rig.delayNextReply = true
+    let start = Task {
+      try await rig.sessions.start(name: "Build", seconds: 300, display: false, lidClosed: true,
+                                   isConnected: { rig.connected })
+    }
+    let reply = try await rig.takeReply()
+    PanelMenu.performDuringTracking {
+      reply()
+      // The helper approved the request but the CLI timed out before
+      // its suspended handler could return a session ID.
+      rig.connected = false
+    }
+    rig.track { rig.released == [2] }
+    #expect(rig.released == [2])
+    #expect(rig.leases.last == .some(nil))
+    await #expect(throws: AutomationError.self) { try await start.value }
+    #expect(rig.sessions.active.map(\.id) == [existing.id])
+    await rig.sessions.stopAll()
+  }
+
+  @Test func expiredApprovalCannotStartACommand() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    rig.delayNextReply = true
+    let start = Task { try await rig.start(10, lid: true) }
+    let reply = try await rig.takeReply()
+    reply()
+    rig.instant = rig.instant.advanced(by: .seconds(11))
+    await #expect(throws: AutomationError.self) { try await start.value }
+    #expect(rig.released == [1])
+    #expect(rig.leases.last == .some(nil))
+  }
+
+  @Test func cancelledCallerAfterApprovalLeavesItsQueuedRetryAlive() async throws {
+    let rig = Rig()
+    rig.policy.lidClosed = true
+    rig.delayNextReply = true
+    let original = Task { try await rig.start(lid: true, key: "build") }
+    let reply = try await rig.takeReply()
+    var retrying = false
+    let retry = Task {
+      retrying = true
+      return try await rig.start(lid: true, key: "build")
+    }
+    let limit = ContinuousClock.now.advanced(by: .seconds(3))
+    while !retrying && ContinuousClock.now < limit { await Task.yield() }
+    try #require(retrying)
+    reply()
+    original.cancel()
+    await #expect(throws: AutomationError.self) { try await original.value }
+    let item = try await retry.value
+    #expect(rig.sessions.active.map(\.id) == [item.id])
+    #expect(rig.requests == [false])
+    #expect(rig.released.isEmpty)
+    try await rig.sessions.stop(id: item.id)
   }
 
   @Test func systemAndDisplayHoldsEndIndependently() async throws {

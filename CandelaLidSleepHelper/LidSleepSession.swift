@@ -46,13 +46,16 @@ final class LidSleepSession {
   private let readOverride: () -> Bool?
   private let readConfiguredOverride: () -> Bool?
   private let writeOverride: (Bool) -> Bool
+  private let clientExited: (pid_t) -> Bool
 
   init(journal: LidSleepJournal, readOverride: @escaping () -> Bool?,
-       readConfiguredOverride: @escaping () -> Bool?, writeOverride: @escaping (Bool) -> Bool) {
+       readConfiguredOverride: @escaping () -> Bool?, writeOverride: @escaping (Bool) -> Bool,
+       clientExited: @escaping (pid_t) -> Bool = { $0 > 0 && kill($0, 0) == -1 && errno == ESRCH }) {
     self.journal = journal
     self.readOverride = readOverride
     self.readConfiguredOverride = readConfiguredOverride
     self.writeOverride = writeOverride
+    self.clientExited = clientExited
   }
 
   var needsCleanup: Bool { journal.exists }
@@ -107,7 +110,12 @@ final class LidSleepSession {
 
   func status(now: Date = Date()) -> LidSleepStatus {
     if let deadline, deadline <= now { self.deadline = nil }
-    leases = leases.filter { $0.value.deadline > now && $0.value.expiry > .now }
+    // On quit or update the signed client stops renewing. Signal 0 probes
+    // its XPC PID without signalling it. Only ESRCH proves it's gone; the
+    // short lease still bounds uncertain results and a reused PID.
+    leases = leases.filter { pid, lease in
+      lease.deadline > now && lease.expiry > .now && !clientExited(pid)
+    }
     if deadline != nil || !leases.isEmpty {
       if readOverride() == false { return restore() }
       // Never project an automation lease onto the manual display switch.

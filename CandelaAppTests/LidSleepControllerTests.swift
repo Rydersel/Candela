@@ -127,8 +127,9 @@ struct LidSleepControllerTests {
     #expect(!controller.automationAvailable)
     await controller.checkSetup()
     #expect(controller.setupState == .needsUpdate)
-    let refused = await controller.automation(until: Date().addingTimeInterval(60), renewing: false)
-    #expect(refused.failure == .unavailable)
+    var refused: LidSleepStatus?
+    controller.automation(until: Date().addingTimeInterval(60), renewing: false) { refused = $0 }
+    #expect(refused?.failure == .unavailable)
     #expect(steps.isEmpty)
     await controller.setupForAutomation()
     #expect(steps == ["confirm", "unregister", "register"])

@@ -114,6 +114,44 @@ struct LidSleepSessionTests {
     #expect(!rig.disabled)
   }
 
+  @Test func oneClientExitingKeepsTheOtherClientsLeaseRenewable() throws {
+    let rig = try Rig()
+    let helper = rig.session()
+    let end = now.addingTimeInterval(300)
+    for pid: pid_t in [43, 52] {
+      #expect(helper.automation(pid: pid, until: end, renewing: false, now: now).failure == nil)
+    }
+    rig.exited.insert(43)
+    let next = now.addingTimeInterval(1)
+    #expect(helper.status(now: next).failure == nil)
+    #expect(rig.disabled)
+    #expect(helper.automation(pid: 52, until: end, renewing: true, now: next).failure == nil)
+    #expect(helper.automation(pid: 52, until: nil, renewing: true, now: next).failure == nil)
+    #expect(!rig.disabled)
+  }
+
+  @Test(arguments: [false, true])
+  func quittingAndRelaunchingDropsOnlyThePreviousAppsLease(manual: Bool) throws {
+    let rig = try Rig()
+    let helper = rig.session()
+    let end = now.addingTimeInterval(3600)
+    if manual { #expect(helper.start(until: end, now: now).deadline == end) }
+    #expect(helper.automation(pid: 43, until: end, renewing: false, now: now).failure == nil)
+
+    // The service survives an app update. The new process reads the manual
+    // timer and can immediately start and stop a job under its own PID.
+    rig.exited.insert(43)
+    let next = now.addingTimeInterval(1)
+    #expect(helper.status(now: next).deadline == (manual ? end : nil))
+    #expect(rig.disabled == manual)
+    #expect(helper.automation(pid: 52, until: end, renewing: false, now: next).failure == nil)
+    #expect(helper.automation(pid: 52, until: nil, renewing: true, now: next).failure == nil)
+    #expect(helper.status(now: next).deadline == (manual ? end : nil))
+    #expect(helper.stop().failure == nil)
+    #expect(!rig.disabled)
+    #expect(!rig.journal.exists)
+  }
+
   @Test func renewalCannotUndoAnExternalRelease() throws {
     let rig = try Rig()
     let session = rig.session()
@@ -130,6 +168,7 @@ struct LidSleepSessionTests {
     var disabled: Bool
     var refuseRestore = false
     var configuredOverride: Bool?
+    var exited: Set<pid_t> = []
 
     init(disabled: Bool = false) throws {
       self.disabled = disabled
@@ -146,7 +185,7 @@ struct LidSleepSessionTests {
         guard value || !self.refuseRestore else { return false }
         self.disabled = value
         return true
-      })
+      }, clientExited: { self.exited.contains($0) })
     }
   }
 }

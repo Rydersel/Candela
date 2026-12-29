@@ -4,7 +4,8 @@ import Foundation
 enum AutomationCommands {
   private static let usage = AutomationError("usage", "Check the arguments with candela --help.")
 
-  static func reply(to data: Data, model: AppModel?, isConnected: () -> Bool = { true }) async -> Data {
+  static func reply(to data: Data, model: AppModel?,
+                    isConnected: @escaping @MainActor () -> Bool = { true }) async -> Data {
     var result: [String: Any]
     do {
       guard let model, !model.isSafeMode, !model.isResetting else {
@@ -23,7 +24,8 @@ enum AutomationCommands {
       ?? Data(#"{"ok":false,"error":{"code":"encoding","message":"Invalid response."}}"#.utf8)
   }
 
-  private static func run(_ args: [String], model: AppModel, isConnected: () -> Bool) async throws -> [String: Any] {
+  private static func run(_ args: [String], model: AppModel,
+                          isConnected: @escaping @MainActor () -> Bool) async throws -> [String: Any] {
     let policy = model.automation
     let sessions = model.sessions
     let doctor = args == ["doctor"]
