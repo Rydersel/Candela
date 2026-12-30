@@ -1,0 +1,95 @@
+.demo-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.62rem;
+  min-height: 2.75rem;
+  padding: 0.6rem 1rem;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  color: var(--text);
+  font-size: calc(var(--fs-body) * 0.92);
+  font-weight: 600;
+}
+
+.demo-play svg {
+  color: var(--accent);
+}
+
+.demo-play span {
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  font-weight: 500;
+  border-left: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
+  padding-left: 0.65rem;
+}
+
+.demo-play:hover {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: var(--accent);
+}
+
+html:has(.demo-viewer[open]) {
+  overflow: hidden;
+}
+
+.demo-viewer {
+  margin: auto;
+  width: min(74rem, 95vw, (100dvh - 5rem) * 16 / 9);
+  max-width: none;
+  max-height: 96dvh;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1.5rem 6rem var(--bg);
+}
+
+.demo-viewer::backdrop {
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.demo-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.375rem 0.25rem 1rem;
+  font: 600 calc(var(--fs-body) * 0.92)/1.25 var(--font-display);
+}
+
+.demo-bar button {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  color: var(--text-dim);
+  border-radius: var(--radius);
+}
+
+.demo-bar button:hover {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  color: var(--text);
+}
+
+.demo-viewer video {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--bg);
+}
+
+.demo-bar button:focus-visible,
+.demo-viewer video:focus-visible {
+  outline-offset: -3px;
+}
+
+.demo-viewer p {
+  padding: 1rem;
+}
+
+.demo-viewer p a {
+  color: var(--accent);
+  text-decoration: underline;
+}

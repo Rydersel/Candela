@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { assets } from '../content/assets'
+import { DemoPlayer } from './DemoPlayer'
+import { assets, keepAwakeDemo } from '../content/assets'
 import { automation } from '../content/copy'
 import './DeepSections.css'
 import './SectionAutomation.css'
@@ -15,6 +16,7 @@ export function SectionAutomation() {
           <div className="deep-station" />
           <h2 id="automation-title" className="deep-h2">{automation.h2}</h2>
           <p className="deep-lead">{automation.lead}</p>
+          <DemoPlayer demo={keepAwakeDemo} />
           <code className="automation-command">{automation.command}</code>
           <p className="automation-setup">{automation.setup}</p>
           <div className="automation-links">

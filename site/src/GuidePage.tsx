@@ -1,3 +1,5 @@
+import { DemoPlayer } from './components/DemoPlayer'
+import { keepAwakeDemo } from './content/assets'
 import { Header } from './components/Header'
 import { Footer } from './components/Footer'
 import { guides as guideCopy, research as researchCopy, githubStarLabel, hero, navigation } from './content/copy'
@@ -34,6 +36,7 @@ export function GuidePage({ guide, guides }: { guide: Guide; guides: Guide[] }) 
             <figure className="guide-hero">
               {/* Decorative: the title above carries the meaning, so no alt text. */}
               <img src={guide.hero.src} alt="" width={guide.hero.width} height={guide.hero.height} decoding="async" fetchPriority="high" />
+              {guide.slug === 'keep-mac-awake-for-a-job' && <DemoPlayer demo={keepAwakeDemo} />}
             </figure>
           )}
 

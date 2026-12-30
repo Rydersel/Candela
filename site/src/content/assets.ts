@@ -5,6 +5,7 @@
 // Health, Profiles and the menu bar are recordings of the same three-display
 // setup. The saved checkup is a MAG 341C OLED report from August 2026.
 
+import afterHours from '../assets/media/after-hours.mp4'
 import automationActive from '../assets/captures/automation-active.webp'
 import automationFinished from '../assets/captures/automation-finished.webp'
 import healthFlowPoster from '../assets/captures/health-flow-poster-1280.webp'
@@ -26,6 +27,12 @@ import healthFlowVideoHevc from '../assets/media/health-flow-hevc.mp4'
 import setupFlowVideo from '../assets/media/setup-flow.mp4'
 import setupFlowVideoHevc from '../assets/media/setup-flow-hevc.mp4'
 import panelFlowVideo from '../assets/media/panel-flow.mp4'
+
+export const keepAwakeDemo = {
+  src: afterHours,
+  title: 'Keep Awake with the lid closed',
+  duration: '30s',
+}
 
 export type Asset = {
   kind: 'image' | 'video'

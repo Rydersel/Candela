@@ -69,6 +69,17 @@ describe('guide pages', () => {
     expect(getByRole('main').id).toBe('content')
   })
 
+  it('offers the demo in the overnight guide, even without hydration', () => {
+    const guide = {
+      ...burnIn, slug: 'keep-mac-awake-for-a-job', path: '/guides/keep-mac-awake-for-a-job/',
+      hero: { src: '/guides/img/overnight.svg', width: 1400, height: 560 },
+    }
+    const { getByRole } = render(<App pathname={guide.path} guides={[guide]} />)
+    const demo = getByRole('link', { name: /Watch demo of Keep Awake/ })
+    expect(demo.getAttribute('href')).toMatch(/after-hours.*\.mp4$/)
+    expect(demo.closest('.guide-hero')).toBeTruthy()
+  })
+
   it('omits the more-guides block when there is nothing else to read', () => {
     const { queryByRole } = render(<App pathname="/guides/oled-burn-in-mac/" guides={[burnIn]} />)
     expect(queryByRole('navigation', { name: 'More guides' })).toBeNull()
