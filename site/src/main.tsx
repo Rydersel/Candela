@@ -3,6 +3,7 @@ import { hydrateRoot } from 'react-dom/client'
 import './theme.css'
 import App from './App.tsx'
 import { startAnalytics } from './analytics'
+import { openDemo } from './demo-player'
 import { startGuideVideos } from './guide-video'
 
 type IdleWindow = Window & {
@@ -36,4 +37,5 @@ if (serverRenderedOnly) {
   })
 }
 
+document.addEventListener('click', openDemo)
 void startAnalytics()

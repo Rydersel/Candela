@@ -68,6 +68,7 @@
 
 /* Bleeds past the column like the closing card, so the page opens and closes on the same wide beat. */
 .guide-hero {
+  position: relative;
   --guide-hero-width: min(100vw - 3.5rem, 58rem);
   width: var(--guide-hero-width);
   margin: clamp(2rem, 5vh, 3rem) calc((100% - var(--guide-hero-width)) / 2) 0;
@@ -654,4 +655,11 @@
   .guide-list-link {
     transition: none;
   }
+}
+
+.guide-hero .demo-player {
+  position: absolute;
+  inset: auto 0 12%;
+  width: fit-content;
+  margin-inline: auto;
 }
