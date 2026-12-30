@@ -1,11 +1,3 @@
-/* The closing register: trust, FAQ, footer. Trust opens as one pledge with an
-   evidence spine; FAQ and footer then taper back to hairlines, dim ink and
-   space. Every colour derives from a token with color-mix; nothing bypasses
-   the palette.
-
-   The amber returns exactly once, on the footer's download link: the same
-   words the hero opened with, at the smallest size they appear on the page. */
-
 .closing {
   --closing-rule: color-mix(in srgb, var(--text) 9%, transparent);
   --closing-ink: color-mix(in srgb, var(--text) 78%, transparent);
@@ -21,9 +13,6 @@
   margin: 0 auto;
 }
 
-/* Both closing headings share one treatment, a notch under the controls
-   section's own reduced h2, so neither reads as a new and louder section
-   starting. */
 .closing-h2 {
   font-family: var(--font-display);
   font-size: calc(var(--fs-h2) * 0.72);
@@ -35,103 +24,88 @@
   max-width: 24ch;
 }
 
-/* ---- Trust: one pledge, three pieces of evidence ---- */
-
+/* A short privacy statement between Profiles and the toolbox. */
 .trust {
-  position: relative;
-  padding-block: clamp(3.75rem, 8vh, 5.5rem);
-  background:
-    radial-gradient(
-      ellipse at 18% 42%,
-      color-mix(in srgb, var(--accent) 5%, transparent),
-      transparent 42%
-    ),
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--surface) 24%, var(--bg)),
-      color-mix(in srgb, var(--surface) 10%, var(--bg))
-    );
+  text-align: center;
+  padding-block: clamp(1.5rem, 3vw, 3rem) clamp(2rem, 3.4vw, 3.5rem);
+  background: radial-gradient(ellipse 24rem 41% at 50% 41%,
+    color-mix(in srgb, var(--accent) 5%, transparent), transparent);
 }
 
-.trust .closing-inner {
-  display: grid;
-  grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-  gap: clamp(4rem, 8vw, 7rem);
-  align-items: start;
-  max-width: 64rem;
+section.trust {
+  scroll-margin-top: clamp(0rem, (100svh - 25rem) / 2, 16rem);
 }
 
-.trust .closing-h2 {
-  position: relative;
-  max-width: 11ch;
-  padding-bottom: 1.5rem;
-  font-size: calc(var(--fs-h2) * 0.88);
-  line-height: 1.06;
+.trust-mark {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  max-width: 33rem;
+  margin: 0 auto 1rem;
 }
 
-.trust .closing-h2::after {
+.trust-mark::before,
+.trust-mark::after {
   content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 2.5rem;
+  flex: 1;
   height: 1px;
-  background: linear-gradient(90deg, var(--accent), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent) 33%, transparent));
 }
 
-.trust-list {
-  position: relative;
-  display: grid;
-  gap: clamp(2rem, 4.5vh, 2.75rem);
-  padding-left: 2.25rem;
+.trust-mark::after { transform: scaleX(-1); }
+
+.trust-mark img {
+  width: clamp(2.25rem, 3.3vw, 2.7rem);
 }
 
-.trust-list::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 0.55rem;
-  bottom: 0.9rem;
-  width: 1px;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--accent) 65%, transparent),
-    color-mix(in srgb, var(--text) 16%, transparent)
-  );
+.trust h2 {
+  font: 600 clamp(1.75rem, 2.8vw, 2.45rem)/1.12 var(--font-display);
+  letter-spacing: -.035em;
+  text-wrap: balance;
 }
 
-.trust-item {
-  position: relative;
+.trust h2 span {
+  color: color-mix(in srgb, var(--accent) 74%, var(--text));
 }
 
-.trust-item::before {
-  content: '';
-  position: absolute;
-  left: calc(-2.25rem + 0.5px);
-  top: 0.45rem;
-  width: 7px;
-  height: 7px;
-  border: 1px solid var(--accent);
-  border-radius: 50%;
-  background: var(--bg);
-  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-.trust-title {
-  font-size: calc(var(--fs-body) * 1.04);
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--text);
-  text-wrap: pretty;
-}
-
-.trust-body {
-  margin-top: 0.45rem;
-  max-width: 36rem;
-  font-size: calc(var(--fs-body) * 0.94);
-  line-height: 1.6;
+.trust p {
+  margin: .65rem auto 0;
   color: var(--text-dim);
-  text-wrap: pretty;
+  font-size: clamp(1rem, 1.35vw, 1.125rem);
+  line-height: 1.55;
+  text-wrap: balance;
+}
+
+.trust p > span:first-child { display: block; }
+
+.trust a {
+  display: inline-block;
+  margin-left: .5em;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.trust a span, .trust a:hover { color: var(--accent); }
+
+@media (max-width: 690px) {
+  .trust-mark { max-width: 21rem; }
+  .trust p {
+    max-width: 22rem;
+    font-size: clamp(.9375rem, 4.2vw, 1rem);
+    line-height: 1.5;
+  }
+  .trust p > span { display: block; }
+  .trust a {
+    display: block;
+    width: fit-content;
+    margin: .3rem auto 0;
+    line-height: 2.5;
+  }
+}
+
+@media (max-width: 510px) {
+  .trust { padding-inline: 1rem; }
+  .trust h2 span { display: block; }
 }
 
 /* ---- FAQ: one heading over five disclosures ---- */
@@ -140,8 +114,6 @@
   padding-block: clamp(1.25rem, 3vh, 2rem) clamp(3.5rem, 8vh, 5rem);
 }
 
-/* Tighter than the trust ledger's gap: the heading is one word, so the space
-   under it does not have to clear a wrapped line. */
 .faq-list {
   margin-top: clamp(1.5rem, 3.5vh, 2.25rem);
 }
@@ -281,29 +253,7 @@
   color: color-mix(in srgb, var(--accent) 68%, var(--text-dim));
 }
 
-/* 860 is the width the glance band already goes vertical at; the closing
-   register stacks at the same step rather than minting a breakpoint of its
-   own. It also lands before 768, where the two-cluster footer row started
-   wrapping mid-link. */
 @media (max-width: 860px) {
-  .trust .closing-inner {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.5rem;
-  }
-
-  .trust .closing-h2 {
-    max-width: 18ch;
-  }
-
-  .trust-list {
-    gap: 2rem;
-    padding-left: 1.75rem;
-  }
-
-  .trust-item::before {
-    left: calc(-1.75rem + 0.5px);
-  }
-
   .footer-inner {
     justify-content: flex-start;
   }

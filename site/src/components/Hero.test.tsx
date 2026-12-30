@@ -55,3 +55,19 @@ describe('Homebrew command', () => {
     expect(getByRole('status').textContent).toBe('Copy failed. Select manually.')
   })
 })
+
+describe('Hero desktop preview', () => {
+  afterEach(cleanup)
+
+  it('leaves the desktop in the monitor without an enlargement control', () => {
+    const { getByRole } = render(<Hero />)
+    const screen = getByRole('img', { name: /arranged as a desk of windows/ })
+    expect(screen.closest('button, a, [tabindex]')).toBeNull()
+    const sources = Array.from(screen.querySelectorAll('img'), img => img.sizes)
+    expect(sources).toHaveLength(5)
+    fireEvent.pointerMove(screen, { pointerType: 'mouse' })
+    fireEvent.click(screen)
+    expect(Array.from(screen.querySelectorAll('img'), img => img.sizes)).toEqual(sources)
+    expect(screen.closest('[data-enlarged]')).toBeNull()
+  })
+})

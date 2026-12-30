@@ -15,7 +15,10 @@
 //   exist. When the performance-budget work lands its figure, the sentence
 //   gains the number. It never becomes a guess.
 
+const heroHeadline = ['The display software', 'Apple forgot to ship.'] as const
+
 export const hero: {
+  headline: typeof heroHeadline
   h1: string
   sub: string
   ctaPrimary: string
@@ -24,14 +27,17 @@ export const hero: {
   profiles: string
   automation: string
 } = {
-  h1: "The display software Apple forgot to ship.",
-  sub: "Track panel health, reduce OLED burn-in risk and check for defects. Control your monitors from the menu bar, your keyboard or the command line.",
+  h1: heroHeadline.join(' '),
+  headline: heroHeadline,
+  sub: "Reduce OLED burn-in risk, unlock more HiDPI resolutions and control every display from your Mac.",
   ctaPrimary: "Download for macOS",
   foss: "Free and open source, forever.",
-  release: "New in 1.1",
+  release: "New in 1.1:",
   profiles: "Profiles",
   automation: "CLI & AI agents",
 }
+
+export const desktopDescription = "Candela's settings, heat map and menu-bar controls arranged as a desk of windows over a macOS desktop."
 
 export const githubStarLabel = "Star on GitHub"
 
@@ -73,7 +79,7 @@ export const navigation = {
 // deep sections tell them. Most visitors never scroll past this band, so it
 // has to be the whole app in miniature.
 export const glance: Array<{
-  id: "controls" | "sizes" | "setup" | "protection" | "checkup" | "automation" | "more"
+  id: "controls" | "profiles" | "sizes" | "layouts" | "setup" | "protection" | "checkup" | "automation" | "more"
   title: string
   line: string
 }> = [
@@ -85,7 +91,12 @@ export const glance: Array<{
   {
     id: "controls",
     title: "Controls",
-    line: "Switch profiles or adjust a single display.",
+    line: "Adjust brightness, contrast and volume.",
+  },
+  {
+    id: "setup",
+    title: "Setup",
+    line: "Find the right settings automatically.",
   },
   {
     id: "automation",
@@ -95,22 +106,27 @@ export const glance: Array<{
   {
     id: "sizes",
     title: "Sizes",
-    line: "Every sharp HiDPI size macOS does not list.",
+    line: "Find HiDPI resolutions macOS leaves out.",
   },
   {
     id: "checkup",
     title: "Checkup",
-    line: "Checks for defects and records what it found.",
+    line: "Spot dead pixels and burn-in.",
   },
   {
-    id: "setup",
-    title: "Setup",
-    line: "Learns what each connected display can do.",
+    id: "layouts",
+    title: "Layouts",
+    line: "Restore your desk when you reconnect.",
+  },
+  {
+    id: "profiles",
+    title: "Profiles",
+    line: "Switch settings with one shortcut.",
   },
   {
     id: "more",
     title: "And more",
-    line: "Custom indicators, favorite sizes, HDR and virtual displays.",
+    line: "Explore more of the toolbox.",
   },
 ]
 
@@ -122,7 +138,8 @@ export const controls = {
 }
 
 export const profiles = {
-  title: "One shortcut for the whole desk.",
+  heading: "One shortcut",
+  accent: "for the whole desk.",
   body: "Save a display profile for each part of your day. Dim just your laptop for the evening, or change every display at once. Switch from the menu bar or with a keyboard shortcut.",
   detail: "Choose which settings to save for each display, from brightness and volume to resolution and refresh rate. Undo brings back your previous settings.",
   link: "How to save a profile",
@@ -131,84 +148,82 @@ export const profiles = {
 }
 
 export const automation = {
-  h2: "Let your displays sleep while your Mac works.",
-  lead: "Keep your Mac awake for an overnight build or an AI coding agent. Candela releases its hold when the job finishes or your time limit runs out.",
-  command: "candela awake --max 8h -- make build",
-  setup: "In Settings → Automation, install the command line tool and choose what local programs can do. Add the AI agent skill in one click without granting extra access.",
-  guide: "Set up an overnight job",
-  skill: "Read the skill on GitHub",
-  example: "Website build in Candela’s Automation settings",
-  running: "Running",
-  finished: "Finished",
-  activeCaption: "The website build keeps the Mac awake. The displays can sleep.",
-  finishedCaption: "The build finished before the deadline. Candela released its hold.",
-}
-
-export const sizes: { h2: string; lead: string; proofs: ProofItem[] } = {
-  h2: "The sizes macOS does not list.",
-  lead: "A 4K panel can run at many scaled sizes. System Settings offers a handful per display, and Candela finds the rest.",
-  proofs: [
+  heading: 'Keep your Mac awake',
+  accent: 'until the job finishes.',
+  guide: 'Setup guide',
+  play: 'Play film',
+  example: 'A video render with Candela',
+  scenes: [
     {
-      title: "Sharper HiDPI",
-      body: "See every scaled size your panel can render, including sharp HiDPI modes System Settings does not list.",
+      label: 'Running',
+      alt: 'An open MacBook showing the active video render in Candela’s Automation settings alongside an AI agent.',
+      body: [
+        'Start a render with Candela’s ',
+        { label: 'CLI', href: '/docs/awake/' },
+        ' or ask your ',
+        { label: 'AI agent', href: '/docs/automation/#install-the-agent-skill' },
+        ' to run the same command. Your displays can sleep either way.',
+      ],
     },
     {
-      title: "Safe rollback",
-      body: "If a new size leaves the screen wrong, Candela restores the previous one unless you keep it.",
+      label: 'Lid closed',
+      alt: 'The MacBook is closed at night and the agent’s video render is still progressing.',
+      body: ['Enable closed-lid access, set a time limit and close your MacBook. The render keeps going.'],
+    },
+    {
+      label: 'Finished',
+      alt: 'The render reaches 100% above the closed MacBook at sunrise.',
+      body: ['When the render finishes or your time limit runs out, Candela lets your Mac sleep again.'],
     },
   ],
-}
+} as const
 
-// The sizes figure is measured data, not an illustration. The Dell capture
-// found 177 HiDPI modes across 27 distinct logical sizes while the panel was
-// rotated. These five examples transpose that record into landscape geometry.
-export const sizesFigure: {
-  panel: string
-  sizeCount: number
-  stat: string
-  hiddenNote: string
-  hiddenListLabel: string
-  foot: string
-  caption: string
-  examples: string[]
-} = {
-  panel: "DELL U2725QE",
-  sizeCount: 27,
-  stat: "177 measured HiDPI modes across refresh rates.",
-  hiddenNote: "distinct HiDPI sizes found",
-  hiddenListLabel: "Five landscape HiDPI size examples",
-  foot: "Five landscape examples. Each renders at double resolution.",
-  caption: "Measured on the Dell U2725QE, shown in landscape orientation.",
+// Five of the 27 distinct HiDPI sizes measured on the Dell U2725QE.
+// The capture was rotated. Use the landscape dimensions for this desktop.
+// The 1× text strip illustrates these sizes in the order below.
+export const sizes = {
+  heading: 'HiDPI resolutions',
+  accent: 'macOS leaves out.',
+  lead: 'Candela lets you scale text and windows while keeping your display at its native resolution.',
+  guide: 'Resolution guide',
+  example: 'HiDPI comparison on a 4K display',
+  label: 'Preview a desktop size',
+  larger: 'Larger',
+  smaller: 'Smaller',
+  looksLike: 'Looks like',
+  standard: 'Without HiDPI',
+  hidpi: 'With HiDPI',
+  note: 'Magnified 4K illustration. Results vary by display.',
+  alt: 'The same Aa lettering at the same size. The edges look softer without HiDPI and sharper with HiDPI.',
   examples: [
-    "3360 × 1890",
-    "3200 × 1800",
-    "3008 × 1692",
-    "2560 × 1440",
-    "2304 × 1296",
+    [2304, 1296],
+    [2560, 1440],
+    [3008, 1692],
+    [3200, 1800],
+    [3360, 1890],
   ],
-}
+} as const
 
-export const setup: { h2: string; lead: string; proofs: ProofItem[] } = {
-  h2: "It configures itself to your setup.",
-  lead: "On first launch Candela finds every display, asks each one what it can do, and builds the controls around the answers.",
-  proofs: [
-    {
-      title: "Learns each panel",
-      body: "Candela asks every display what it supports and builds its controls around the answers.",
-    },
-    {
-      title: "Explains what works",
-      body: "Setup shows which controls each display accepts, in plain language.",
-    },
-    {
-      title: "Restores your setup",
-      body: "Brightness, resolution and arrangement return after sleep, replugging or reboot.",
-    },
-  ],
-}
+export const layouts = {
+  heading: 'Your desk,',
+  accent: 'remembered.',
+  lead: 'Save your layout once. When you reconnect, Candela restores each display’s position and rotation.',
+  alt: 'A MacBook alongside an ultrawide monitor and a second display in portrait orientation.',
+  guide: 'Saved layouts',
+} as const
+
+export const setup = {
+  heading: 'The right settings,',
+  accent: 'automatically.',
+  lead: 'Candela detects each monitor and sets up its controls. Preview the recommended resolution before you switch.',
+  alt: 'Candela detects two monitors, recommends a resolution for the portrait display and offers OLED protection for the ultrawide.',
+  play: 'Play setup',
+  pause: 'Pause setup',
+  replay: 'Replay setup',
+} as const
 
 // Two animated concept figures, not recordings. Both grids are 240 cells
-// because that is what the app keeps (the trust section says so). The
+// to match the brightness grid the app stores. The
 // exposure figure shows the record accumulating; the dim figure shows live
 // local dimming: static high-risk regions ease down, the rest stays lit,
 // and a moved window lifts its old spot at once.
@@ -268,96 +283,96 @@ export const protection: {
   recordTitle: "See what your panel has been through.",
 }
 
-export const checkup: {
-  h2: string
-  lead: string
-  proofs: ProofItem[]
-} = {
-  h2: "Checks your display for defects and wear.",
-  lead: "A checkup ends in a report you keep: what the monitor claims, what Candela observes, and what your eyes confirm.",
-  proofs: [
-    {
-      title: "Monitor reports",
-      body: "Candela records the identity and capabilities the display reports about itself.",
-    },
-    {
-      title: "Candela observes",
-      body: "Mode changes and other checks are labeled by how the result was known.",
-    },
-    {
-      title: "You confirm",
-      body: "Visual tests can be missed and recorded as inconclusive. A test you cannot fail is not a test.",
-    },
+export const checkup = {
+  heading: 'Spot dead pixels',
+  accent: 'and burn-in.',
+  lead: 'Guided checkups also help you spot uneven lighting and test HDR and refresh rates. Compare saved reports to track wear over time.',
+  guide: 'Checkup guide',
+  example: 'Magnified example of a dead pixel',
+  hint: 'Switch colors to spot the dead pixel in this example.',
+  fields: [
+    { key: 'white', label: 'White', alt: 'One dark pixel surrounded by lit red, green and blue subpixels in a white field.' },
+    { key: 'red', label: 'Red', alt: 'The same pixel stays dark on a red field.' },
+    { key: 'green', label: 'Green', alt: 'The same pixel stays dark on a green field.' },
+    { key: 'blue', label: 'Blue', alt: 'The same pixel stays dark on a blue field.' },
   ],
-}
+} as const
 
-// The toolbox: real shipped features that earn a line each, not a section
-// each. Set as a ledger like the trust section, never as cards.
-export const more: {
-  h2: string
-  items: Array<{ title: string; body: string }>
-} = {
-  h2: "And the rest of the toolbox.",
+export const more = {
+  heading: 'And the rest of',
+  accent: 'the toolbox.',
   items: [
     {
-      title: "On-screen indicators",
-      body: "Preview brightness and volume indicators in Settings. Pick a classic macOS box, a ring, a vertical bar or an Island that wraps around the notch.",
+      id: 'profiles',
+      title: 'Display profiles',
+      body: 'Switch brightness, volume and resolution together with one shortcut.',
     },
     {
-      title: "Keyboard shortcuts",
-      body: "Set your own brightness, volume and mute keys. Aim brightness at the display under the pointer, the active window’s display or all displays. Toggle HDR on the external monitor under the pointer.",
+      id: 'cli',
+      title: 'Command line (CLI)',
+      body: 'Adjust brightness, preview resolutions or switch profiles over SSH or in Terminal.',
     },
     {
-      title: "Brightness and sliders",
-      body: "Match external displays to your laptop, dim below the hardware minimum, or set all displays together. Show percentages and snap sliders to quarter stops.",
+      id: 'agent',
+      title: 'AI agent skill',
+      body: 'Install the skill in one click. Choose what agents can control.',
     },
     {
-      title: "Favorite resolutions",
-      body: "Star a size and refresh rate to put it at the top of that display’s menu. Candela checks the signal after a switch and lets you keep or revert the change.",
+      id: 'awake',
+      title: 'Keep Awake',
+      body: 'Keep displays on or let jobs finish with your MacBook lid closed.',
     },
     {
-      title: "Saved display layouts",
-      body: "Drag displays into position, rotate a monitor, choose the main screen or set up mirroring. Candela can restore positions and rotations when you reconnect.",
+      id: 'layouts',
+      title: 'Display arrangement',
+      body: 'Position and rotate displays, then choose your main screen.',
     },
     {
-      title: "Virtual displays",
-      body: "Create a screen at a custom size for a headless Mac or test a layout without another monitor.",
+      id: 'virtual',
+      title: 'Virtual displays',
+      body: 'Record or share a separate desktop.',
     },
     {
-      title: "Keep Display Awake",
-      body: "Keep screens on for 15 minutes, through the end of a presentation or until you turn it off. An optional helper lets a MacBook keep working with the lid closed.",
+      id: 'shortcuts',
+      title: 'Keyboard shortcuts',
+      body: 'Set your own keys for brightness, volume, mute and HDR.',
     },
     {
-      title: "Pause OLED dimming",
-      body: "Pause dimming on one display for 15 minutes, an hour or until a time you choose. Panel hours and exposure tracking continue while dimming is paused.",
+      id: 'brightness',
+      title: 'Brightness and sliders',
+      body: 'Match your laptop’s brightness or dim below the hardware minimum.',
     },
     {
-      title: "Display diagnostics",
-      body: "See why a monitor refused a control, inspect the last failed resolution change and review a hardware report before sharing it.",
+      id: 'favorites',
+      title: 'Favorite resolutions',
+      body: 'Pin a size and refresh rate to your menu.',
+    },
+    {
+      id: 'diagnostics',
+      title: 'Display diagnostics',
+      body: 'See why a control is unavailable or a resolution change failed.',
+    },
+    {
+      id: 'indicators',
+      title: 'On-screen indicators',
+      body: 'Show brightness and volume in a ring, a bar or around the notch.',
+    },
+    {
+      id: 'more',
+      title: 'And more',
+      body: 'Explore the Candela docs',
+      href: '/docs/',
     },
   ],
-}
+} as const
 
-export const trust: {
-  h2: string
-  items: Array<{ title: string; body: string }>
-} = {
-  h2: "The record is yours, and only yours.",
-  items: [
-    {
-      title: "Stays on your Mac",
-      body: "No account, no app telemetry and no upload. Screen samples are discarded after Candela makes the local exposure reading. First-party website analytics are explained and controllable on Privacy.",
-    },
-    {
-      title: "Measured overhead",
-      body: "Every background feature has a measured performance budget. If it misses, it ships turned off.",
-    },
-    {
-      title: "Free and open source, forever",
-      body: "Candela is MIT licensed, and the entire app is public. There is no paid tier waiting behind a later version.",
-    },
-  ],
-}
+export const trust = {
+  heading: 'Your display data',
+  accent: 'stays on your Mac.',
+  body: 'Everything from display setup to OLED protection runs locally.',
+  telemetry: 'Candela requires no account and sends no usage telemetry.',
+  link: 'Privacy details',
+} as const
 
 // Heading for the FAQ section: a wayfinding label, not a lead.
 export const faqH2 = "FAQ"
@@ -518,4 +533,38 @@ export const terms = {
     ],
   },
   source: "This page is part of the public repository, next to the license, the third-party credits and the security policy it refers to.",
+}
+
+export const oledStory = {
+  heading: 'Protect your OLED.',
+  accent: 'While you work.',
+  play: 'Play film',
+  duration: '0:50',
+  close: 'Close film',
+  guide: 'OLED Care guide',
+  pause: 'Pause animation',
+  resume: 'Resume animation',
+  replay: 'Replay animation',
+  scenes: [
+    {
+      label: 'Exposure',
+      description: 'Candela maps light exposure across 240 zones. It can dim bright, static areas without dimming your active window.',
+      alt: 'A 3D illustration of the exposure grid. The peaks trace the bright, stationary window on the left.',
+    },
+    {
+      label: 'Dimming',
+      description: 'Enable automatic dimming for bright areas that stay still in background windows. The more exposure, the deeper the dimming.',
+      alt: 'The white page on the left dims while the notes you’re editing on the right stay bright.',
+    },
+    {
+      label: 'Restore',
+      description: 'Move your pointer over a dimmed window to bring it back to full brightness. No need to switch apps.',
+      alt: 'The pointer moves over the page and the page brightens again.',
+    },
+    {
+      label: 'History',
+      description: 'Open Health to see where your OLED has received the most light. Review screen time by app or export the display’s history.',
+      alt: 'Candela Health shows the exposure record from 243 hours on a MAG 341C OLED.',
+    },
+  ],
 }

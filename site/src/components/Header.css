@@ -26,6 +26,8 @@
   backdrop-filter: blur(18px) saturate(1.08);
 }
 
+.site-header-sticky { position: sticky; }
+
 .site-nav {
   display: flex;
   align-items: center;
@@ -39,6 +41,7 @@
 
 .site-brand {
   display: inline-flex;
+  gap: 0.45rem;
   align-items: center;
   min-height: 2.75rem;
   border-radius: calc(var(--radius) * 0.75);

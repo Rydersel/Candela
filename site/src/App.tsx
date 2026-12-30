@@ -2,9 +2,11 @@ import { useEffect } from 'react'
 import { Hero } from './components/Hero'
 import { Header } from './components/Header'
 import { GlanceBand } from './components/GlanceBand'
+import { SectionProfiles } from './components/SectionProfiles'
 import { SectionControls } from './components/SectionControls'
 import { SectionAutomation } from './components/SectionAutomation'
 import { SectionSizes } from './components/SectionSizes'
+import { SectionLayouts } from './components/SectionLayouts'
 import { SectionSetup } from './components/SectionSetup'
 import { SectionProtection } from './components/SectionProtection'
 import { SectionCheckup } from './components/SectionCheckup'
@@ -47,18 +49,20 @@ function LandingPage() {
 
   return (
     <>
-      <Header />
+      <Header sticky />
       <main id="content">
         <Hero />
         <GlanceBand />
         <SectionProtection />
         <SectionControls />
+        <SectionSetup />
         <SectionAutomation />
         <SectionSizes />
         <SectionCheckup />
-        <SectionSetup />
-        <SectionMore />
+        <SectionLayouts />
+        <SectionProfiles />
         <Trust />
+        <SectionMore />
         <Faq />
       </main>
       {/* Outside main: a footer nested in main is not a contentinfo landmark. */}

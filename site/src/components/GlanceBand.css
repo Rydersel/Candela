@@ -1,6 +1,6 @@
-/* The features at a glance: seven beats sitting on one continuous rail that
+/* The features at a glance: nine beats sitting on one continuous rail that
    runs the full viewport width, entering from one edge and leaving by the
-   other. Explicitly not cards: no boxes, no surfaces, one line and seven
+   other. Explicitly not cards: no boxes, no surfaces, one line and nine
    stations on it. */
 
 .glance {
@@ -17,8 +17,8 @@
 .glance-loop {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 1.4rem;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+  gap: clamp(1rem, 1.5vw, 1.4rem);
   max-width: 78rem;
   margin: 0 auto;
 }

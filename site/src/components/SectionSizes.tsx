@@ -1,62 +1,62 @@
-import { sizes, sizesFigure } from '../content/copy'
-import { ProofList } from './ProofList'
+import { useState, type CSSProperties } from 'react'
+import { desktop } from '../content/assets'
+import { sizes } from '../content/copy'
 import './DeepSections.css'
+import './DisplayDemos.css'
 
-// The measured figure leads, followed by two short receipts. The visual keeps
-// five useful examples from the Dell's larger measured mode set.
 export function SectionSizes() {
-  const maxExampleWidth = Math.max(
-    ...sizesFigure.examples.map((size) => Number.parseInt(size, 10)),
-  )
+  const [index, setIndex] = useState(1)
+  const [width, height] = sizes.examples[index]
+  const resolution = `${width} × ${height}`
+  // The step picks a row from the 1× sample strip. The HiDPI artwork
+  // uses the same letter outlines, scaled directly to the selected size.
+  const style = {
+    '--type-scale': 2560 / width,
+    '--step': index / (sizes.examples.length - 1),
+  } as CSSProperties
 
   return (
-    <section id="sizes" className="deep sizes">
-      <div className="sizes-inner">
-        <div className="deep-head">
-          <div className="deep-station" />
-          <h2 className="deep-h2">{sizes.h2}</h2>
-          <p className="deep-lead">{sizes.lead}</p>
+    <section className="deep display-demo sizes" id="sizes" aria-labelledby="sizes-heading">
+      <div className="display-demo-inner">
+        <div className="display-demo-copy">
+          <h2 id="sizes-heading" className="deep-h2">{sizes.heading} <span>{sizes.accent}</span></h2>
+          <p>{sizes.lead}</p>
+          <a href="/docs/resolutions/">{sizes.guide} <span aria-hidden="true">↗</span></a>
         </div>
-        <div className="sizes-stage">
-          <figure className="sizes-figure" aria-labelledby="sizes-figure-caption">
-            <div className="sizes-reveal">
-              <div className="sizes-summary">
-                <span className="sizes-summary-count">{sizesFigure.sizeCount}</span>
-                <p className="sizes-summary-label">{sizesFigure.hiddenNote}</p>
-                <p className="sizes-summary-stat">{sizesFigure.stat}</p>
-              </div>
-              <div className="sizes-scale">
-                {/* role restated because the global list-style reset drops
-                    implicit list semantics in Safari/VoiceOver. */}
-                <ul
-                  className="sizes-hidden-list"
-                  aria-label={sizesFigure.hiddenListLabel}
-                  role="list"
-                >
-                  {sizesFigure.examples.map((size) => {
-                    const width = Number.parseInt(size, 10)
-
-                    return (
-                      <li className="sizes-hidden-item" key={size}>
-                        <span className="sizes-hidden-size">{size}</span>
-                        <span
-                          className="sizes-hidden-rule"
-                          style={{ width: `${(width / maxExampleWidth) * 100}%` }}
-                          aria-hidden="true"
-                        />
-                      </li>
-                    )
-                  })}
-                </ul>
-                <p className="sizes-scale-foot">{sizesFigure.foot}</p>
+        <figure className="size-preview" aria-label={sizes.example} style={style}>
+          <div className="size-monitor" role="img" aria-label={sizes.alt}>
+            <img src={desktop.panel} width="2160" height="1640" alt="" loading="lazy" />
+            <div className="size-glass">
+              <img src={desktop.wallpaper} width="1536" height="998" alt="" loading="lazy" />
+              <div className="type-comparison">
+                <div>
+                  <img className="type-standard" src={desktop.standard} width="144" height="480" alt="" loading="lazy" />
+                  <span>{sizes.standard}</span>
+                </div>
+                <div>
+                  <img className="type-hidpi" src={desktop.hidpi} width="96" height="64" alt="" loading="lazy" />
+                  <span>{sizes.hidpi}</span>
+                </div>
               </div>
             </div>
-            <figcaption className="sizes-caption" id="sizes-figure-caption">
-              {sizesFigure.caption}
-            </figcaption>
-          </figure>
-          <ProofList items={sizes.proofs} className="sizes-proof-list" />
-        </div>
+          </div>
+          <figcaption className="size-control" data-web-only="">
+            <div className="size-track">
+              <span className="size-marks" aria-hidden="true">
+                {sizes.examples.map(([w], i) => <i key={w} data-filled={i <= index || undefined} />)}
+              </span>
+              <input type="range" min={0} max={sizes.examples.length - 1} value={index}
+                aria-label={sizes.label} aria-describedby="sizes-note" aria-valuetext={`${sizes.looksLike} ${resolution}`}
+                onChange={event => setIndex(event.currentTarget.valueAsNumber)} />
+            </div>
+            <div className="size-readout" aria-hidden="true">
+              <span>{sizes.larger}</span>
+              <span>{sizes.looksLike} <strong>{resolution}</strong></span>
+              <span>{sizes.smaller}</span>
+            </div>
+            <small id="sizes-note">{sizes.note}</small>
+          </figcaption>
+        </figure>
       </div>
     </section>
   )

@@ -1,0 +1,36 @@
+.setup .display-demo-inner {
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  column-gap: clamp(2rem, 6.25vw, 6.5rem);
+}
+.setup-walkthrough {
+  justify-self: end;
+  width: min(100%, 37.5rem);
+  border-radius: clamp(.75rem, 1.3vw, 1.1rem);
+  isolation: isolate;
+  background: var(--surface);
+  box-shadow: 0 1.5rem 3rem -1rem #000b, 0 0 0 1px var(--deep-edge);
+}
+.setup-walkthrough::before {
+  content: '';
+  position: absolute;
+  inset: -36% -30%;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 34% 38%, rgb(44 177 198 / 19%), transparent 48%),
+    radial-gradient(ellipse at 68% 62%, rgb(59 78 195 / 23%), transparent 48%);
+  mask-image: radial-gradient(ellipse, black 52%, transparent 71%);
+  pointer-events: none;
+}
+.setup-walkthrough picture, .setup-walkthrough img, .setup-walkthrough video {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+}
+/* Keep the walkthrough available on request even with autoplay disabled. */
+.setup-walkthrough .media-toggle { display: grid; }
+@media (hover: none) {
+  .setup-walkthrough .media-toggle { width: 2.5rem; height: 2.5rem; }
+}
+@media (max-width: 820px) {
+  .setup-walkthrough { margin-top: .5rem; }
+}

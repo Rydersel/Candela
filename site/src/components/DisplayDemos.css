@@ -1,0 +1,334 @@
+/* Keep the images at the same scale as the neighbouring laptop and OLED. */
+.deep.display-demo {
+  padding-block: clamp(2.75rem, 5.8vw, 6rem);
+  scroll-margin-top: clamp(0rem, (100svh - 43rem) / 2, 12rem);
+}
+.display-demo-inner {
+  width: min(86vw, 74rem);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+  gap: clamp(1.5rem, 4vw, 4.5rem);
+  align-items: center;
+}
+.profiles .display-demo-inner {
+  grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
+}
+.checkup .display-demo-inner {
+  grid-template-columns: minmax(0, 52fr) minmax(0, 48fr);
+}
+.display-demo-copy {
+  position: relative;
+  z-index: 1;
+}
+.display-demo-copy .deep-h2 {
+  font-size: clamp(2rem, 3.65vw, 3.25rem);
+  font-stretch: 100%;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -.036em;
+}
+.display-demo-copy h2 span {
+  display: block;
+  color: color-mix(in srgb, var(--accent) 74%, var(--text));
+}
+.display-demo-copy p {
+  margin-top: 1.1rem;
+  font-size: clamp(1rem, 1.55vw, 1.25rem);
+  max-width: 25rem;
+  line-height: 1.52;
+  color: var(--text-dim);
+  text-wrap: balance;
+}
+.display-demo-copy a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: .8rem;
+  gap: .35em;
+  font-size: clamp(.9375rem, 1.35vw, 1.0625rem);
+  color: var(--text);
+  font-weight: 500;
+}
+.display-demo-copy a span { color: var(--accent); }
+.display-demo-copy a:hover { color: var(--accent); }
+
+/* The 16:9 opening is 2000 by 1125 in a 2160 by 1640 studio render. */
+.size-preview { min-width: 0; }
+.size-monitor {
+  position: relative;
+  margin: -5% auto 0;
+  width: 96%;
+  container-type: inline-size;
+}
+.size-monitor::before {
+  content: '';
+  position: absolute;
+  inset: -19% -18% -9%;
+  mask-image: radial-gradient(ellipse 50% 50%, black 54%, transparent 100%);
+  background:
+    radial-gradient(ellipse at 32% 52%, rgb(191 83 28 / 22%), transparent 55%),
+    radial-gradient(ellipse at 66% 42%, rgb(91 106 160 / 24%), transparent 58%),
+    radial-gradient(ellipse 38% 15% at 50% 89%, rgb(199 137 94 / 15%), transparent);
+  pointer-events: none;
+}
+.size-monitor > img { position: relative; width: 100%; }
+.size-glass {
+  position: absolute;
+  inset: 7.77% 3.7% auto;
+  aspect-ratio: 16/9;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: .24cqw;
+  background: var(--surface);
+}
+.size-glass > img:first-child {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scale(1.065);
+  filter: blur(.84cqw);
+}
+.size-glass::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 1px 1px rgb(0 0 0 / 16%);
+  background: linear-gradient(128deg, rgb(252 221 195 / 10%), transparent 39%, rgb(141 178 240 / 4%));
+}
+.type-comparison {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: linear-gradient(#100d18a6, #110e17a1 55%, #100e16d9);
+}
+.type-comparison::before {
+  content: '';
+  position: absolute;
+  inset: 8% auto 8% 50%;
+  width: 1px;
+  background: linear-gradient(transparent, #fff7, transparent);
+}
+.type-comparison > div {
+  position: relative;
+  display: grid;
+  grid-template: 88% / minmax(0, 1fr);
+  place-items: center;
+}
+.type-comparison img {
+  max-width: none;
+  height: auto;
+}
+.type-standard {
+  /* The letters in each row already reflect their final size. Cancel the
+     scale at rest, then ease between sizes without sliding between rows. */
+  width: calc(100% / var(--type-scale));
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: center calc(var(--step) * 100%);
+  transform: scale(var(--type-scale));
+  transition: transform .42s cubic-bezier(.21,.74,.17,1);
+}
+.type-hidpi {
+  /* Render the curves at the final size, including when zoomed in. */
+  width: calc(100% * var(--type-scale));
+  transition: width .42s cubic-bezier(.21,.74,.17,1);
+}
+.type-comparison span {
+  position: absolute;
+  inset: auto 0 14%;
+  color: #fff9f3;
+  text-align: center;
+  font-size: clamp(.75rem, 3.25cqw, 1.25rem);
+  font-weight: 500;
+  letter-spacing: -.015em;
+}
+.size-control {
+  margin: .15rem auto 0;
+  width: min(85%, 25rem);
+  font-size: clamp(.8125rem, 1.13vw, .96875rem);
+}
+.size-control small {
+  display: block;
+  text-align: center;
+  color: var(--text-dim);
+  margin-top: .85rem;
+  font-size: clamp(.75rem, 1.05vw, .875rem);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+.size-track { position: relative; height: 44px; }
+.size-marks {
+  position: absolute;
+  inset: 50% 9px auto;
+  height: 3px;
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) calc(var(--step) * 100%), rgb(255 255 255 / 22%) 0);
+}
+.size-marks i {
+  width: 7px;
+  height: 7px;
+  margin-inline: -3.5px;
+  border-radius: 50%;
+  background: #78787e;
+}
+.size-marks i[data-filled] { background: var(--accent); }
+.size-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  appearance: none;
+  cursor: pointer;
+  background: transparent;
+  border-radius: 5px;
+}
+.size-track input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff9ef;
+  box-shadow: 0 0 0 3px #181716, 0 1px 9px #0008;
+  cursor: grab;
+}
+.size-track input::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 50%;
+  background: #fff9ef;
+  box-shadow: 0 0 0 3px #181716, 0 1px 9px #0008;
+  cursor: grab;
+}
+.size-track input:active { cursor: grabbing; }
+.size-track input:focus-visible {
+  border-radius: 1.5rem;
+  outline-offset: 1px;
+  outline-color: color-mix(in srgb, var(--accent) 78%, transparent);
+}
+.size-readout {
+  margin-top: .25rem;
+  color: var(--text-dim);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+}
+.size-readout strong { color: var(--text); font-weight: 550; font-variant-numeric: tabular-nums; font-size: 1.08em; }
+.size-readout span:last-child { text-align: right; }
+
+/* A single defect under changing illumination. The loupe and the
+   magnified texture move in opposite directions over the fixed panel. */
+.inspection { grid-area: 1 / 1; min-width: 0; }
+.pixel-scene {
+  position: relative;
+  margin-inline: -11%;
+  aspect-ratio: 3/2;
+  isolation: isolate;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pixel-scene img { pointer-events: none; }
+.pixel-surface, .inspection-lens, .lens-glass, .pixel-surface img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.pixel-surface img {
+  opacity: 0;
+  transition: opacity .24s ease;
+}
+.pixel-surface img[data-active] { opacity: 1; }
+.pixel-scene > .pixel-surface {
+  opacity: .54;
+  mask-image: radial-gradient(ellipse 50% 50%, black 30%, transparent 100%);
+}
+.inspection-lens {
+  transform: translate(var(--lens-x, 0%), var(--lens-y, 0%));
+}
+.inspection-lens, .lens-glass .pixel-surface { transition: transform .38s cubic-bezier(.2,.7,.27,1); }
+.pixel-scene:hover :is(.inspection-lens,.lens-glass .pixel-surface) { transition-duration: .11s; }
+.lens-glass { clip-path: ellipse(19.5% 27% at 50% 50%); }
+.lens-glass .pixel-surface {
+  transform: scale(3.1) translate(calc(-1 * var(--lens-x, 0%)), calc(-1 * var(--lens-y, 0%)));
+}
+.inspection-lens > img {
+  position: absolute;
+  width: 62%;
+  left: 19%;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.inspection figcaption p {
+  margin-top: .4rem;
+  font-size: clamp(.8125rem, 1.1vw, .9375rem);
+  line-height: 1.45;
+  color: var(--text-dim);
+  text-align: center;
+  text-wrap: balance;
+}
+.field-switch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(.8rem, 2vw, 1.8rem);
+  margin-top: -.25rem;
+}
+.field-switch button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: .43em;
+  min-height: 44px;
+  font-size: clamp(.9rem, 1.2vw, 1rem);
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--text-dim);
+}
+.field-switch button::before {
+  content: '';
+  width: .57em;
+  height: .57em;
+  border-radius: 50%;
+  background: var(--field, #f8f9ff);
+}
+.field-switch [data-field=red] { --field: #ff615b; }
+.field-switch [data-field=green] { --field: #54d589; }
+.field-switch [data-field=blue] { --field: #558dff; }
+.field-switch button:hover { color: var(--text); }
+.field-switch button[aria-pressed=true] { color: var(--accent); }
+.field-switch button[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  inset: auto 1px 5px;
+  height: 1px;
+  background-color: var(--deep-seam);
+}
+@media (max-width: 1020px) {
+  .display-demo-inner, .checkup .display-demo-inner { width: 100%; gap: 1.5rem; }
+}
+@media (max-width: 820px) {
+  .display-demo-inner, .checkup .display-demo-inner { display: flex; flex-direction: column; gap: 1.25rem; }
+  .display-demo-copy { text-align: center; }
+  .display-demo-copy .deep-h2 { font-size: clamp(1.95rem, 8.35vw, 2.65rem); }
+  .display-demo-copy p { margin-inline: auto; }
+  .size-preview, .inspection { width: min(100%, 32rem); }
+  .size-monitor { width: 106%; margin-inline: -3%; }
+  .size-control { width: 95%; }
+  .pixel-scene { margin: -5% -12%; }
+}
+@media (min-width: 520px) and (max-width: 820px) {
+  .deep.display-demo { scroll-margin-top: clamp(0rem, (100svh - 50rem) / 2, 8rem); }
+}
+@media (max-width: 380px) {
+  .field-switch { gap: .7rem; }
+  .field-switch button { font-size: .8175rem; }
+  .size-control { width: 100%; font-size: .78rem; }
+}
