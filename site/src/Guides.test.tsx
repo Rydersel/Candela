@@ -100,7 +100,7 @@ describe('guide pages', () => {
     expect(container.querySelector('.guide-try')).toBeNull()
     expect(container.querySelector('.guide-meta')?.textContent).toContain('By Ryder Selikow')
     expect(getByRole('link', { name: 'Ryder Selikow' }).getAttribute('rel')).toBe('author')
-    expect(container.querySelector('.guide-kicker a')?.getAttribute('href')).toBe('/research/')
+    expect(container.querySelector('.guide-kicker a')?.getAttribute('href')).toBe('/guides/#research')
   })
 
   it('lists every guide on the index with its description and date', () => {
@@ -137,15 +137,18 @@ describe('guide pages', () => {
 describe('research navigation', () => {
   afterEach(cleanup)
   const research: Guide = { ...burnIn, section: 'research', author: 'Ryder Selikow', slug: 'investigation', path: '/research/investigation/', title: 'An investigation' }
-  it('keeps research in its own index and supports trailing-slash-free routes', () => {
-    const page = render(<App pathname="/research" guides={[burnIn, research]} />)
-    expect(page.getByRole('heading', { level: 1 }).textContent).toBe('Research')
-    const list = page.getByRole('list', { name: 'Research articles' })
-    expect(within(list).getByRole('link', { name: /An investigation/ }).getAttribute('href')).toBe(research.path)
+  it('places research after all guides and keeps the original article address', () => {
+    const page = render(<App pathname="/guides/" guides={[burnIn, research, brightness]} />)
+    expect(page.getByRole('heading', { level: 1 }).textContent).toBe('Guides')
+    const tutorials = page.getByRole('list', { name: 'Guides' })
+    expect(within(tutorials).getAllByRole('link').map(link => link.getAttribute('href')))
+      .toEqual([burnIn.path, brightness.path])
+    const section = page.getByRole('region', { name: 'Research' })
+    expect(section.id).toBe('research')
+    expect(tutorials.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const list = within(section).getByRole('list', { name: 'Research articles' })
+    expect(within(list).getByRole('link', { name: 'An investigation' }).getAttribute('href')).toBe(research.path)
     expect(within(list).queryByRole('link', { name: /How to prevent/ })).toBeNull()
-    cleanup()
-    const guides = render(<App pathname="/guides/" guides={[burnIn, research]} />)
-    expect(within(guides.getByRole('list', { name: 'Guides' })).queryByText('An investigation')).toBeNull()
     cleanup()
     expect(render(<App pathname="/research/investigation" guides={[research]} />).getByRole('heading', { level: 1 }).textContent).toBe(research.title)
   })

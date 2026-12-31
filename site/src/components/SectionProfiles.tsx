@@ -12,12 +12,12 @@ export function SectionProfiles() {
           <h2 className="deep-h2" id="profiles-heading">{profiles.heading} <span>{profiles.accent}</span></h2>
           <p>{profiles.body}</p>
           <p>{profiles.detail}</p>
-          <div className="profile-links">
+          <div className="recording-links">
             <a href="/docs/display-profiles/">{profiles.link} <span aria-hidden="true">↗</span></a>
             <a href={assets.profileFlow.src}>{profiles.watch} <span aria-hidden="true">↗</span></a>
           </div>
         </div>
-        <figure className="profile-preview" aria-label={profiles.example}>
+        <figure className="recording-preview" aria-label={profiles.example}>
           <MediaFrame asset={assets.profileFlow} className="profile-flow" />
         </figure>
       </div>

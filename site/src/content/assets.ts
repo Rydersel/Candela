@@ -7,30 +7,29 @@
 // Checkup illustration shows one failed RGB triplet under a loupe.
 
 import afterHours from '../assets/media/after-hours.mp4'
+import afterHoursHevc from '../assets/media/after-hours-hevc.mp4'
 import lidMotion from '../assets/after-hours/lid.mp4'
 import running from '../assets/after-hours/open.webp'
 import closed from '../assets/after-hours/closed.webp'
 import done from '../assets/after-hours/done.webp'
-import healthFlowPoster from '../assets/captures/health-flow-poster-1280.webp'
-import healthFlowPoster960 from '../assets/captures/health-flow-poster-960.webp'
-import healthFlowPoster640 from '../assets/captures/health-flow-poster-640.webp'
-import healthFlowPoster480 from '../assets/captures/health-flow-poster-480.webp'
 import desk from '../assets/setup/desk.webp'
 import profileFlowPoster from '../assets/captures/profile-flow-poster.webp'
 import profileFlowVideo from '../assets/media/profile-flow.mp4'
 import profileFlowVideoHevc from '../assets/media/profile-flow-hevc.mp4'
-import panelFlowVideoHevc from '../assets/media/panel-flow-hevc.mp4'
-import panelFlowPoster from '../assets/captures/panel-flow-poster.webp'
-import healthFlowVideo from '../assets/media/health-flow.mp4'
-import healthFlowVideoHevc from '../assets/media/health-flow-hevc.mp4'
 import setupFlowVideo from '../assets/setup/walkthrough-inline.mp4'
 import welcome from '../assets/setup/welcome.webp'
 import detected from '../assets/setup/detected.webp'
-import panelFlowVideo from '../assets/media/panel-flow.mp4'
+import macKeys from '../assets/media/mac-keys.mp4'
+import macKeysHevc from '../assets/media/mac-keys-hevc.mp4'
 
+import indicators from '../assets/desktop/indicators.webp'
 import panel from '../assets/desktop/panel.webp'
+import panel1080 from '../assets/desktop/panel-1080.webp'
+import panel1440 from '../assets/desktop/panel-1440.webp'
 import wallpaper from '../assets/desktop/golden-gate.webp'
-import standard from '../assets/desktop/type-1x.png'
+import wallpaper640 from '../assets/desktop/golden-gate-640.webp'
+import wallpaper1024 from '../assets/desktop/golden-gate-1024.webp'
+import standard from '../assets/desktop/type-1x.webp'
 import hidpi from '../assets/desktop/type-hidpi.svg'
 import lens from '../assets/checkup/lens.webp'
 import white from '../assets/checkup/white.webp'
@@ -40,14 +39,35 @@ import blue from '../assets/checkup/blue.webp'
 
 export const setupDesk = desk
 export const setupDemo = { src: setupFlowVideo, opening: welcome, poster: detected }
-export const desktop = { panel, wallpaper, standard, hidpi }
+// Both monitor previews share the same artwork. Lazy images can use their
+// measured width, with a slot estimate for browsers without auto-sizing.
+const monitorSizes = 'auto, (max-width: 820px) min(100vw, 544px), min(50vw, 620px)'
+export const desktop = {
+  panel: {
+    src: panel, width: 2160, height: 1640, sizes: monitorSizes,
+    srcSet: `${panel1080} 1080w, ${panel1440} 1440w, ${panel} 2160w`,
+  },
+  wallpaper: {
+    src: wallpaper, width: 1536, height: 998, sizes: monitorSizes,
+    srcSet: `${wallpaper640} 640w, ${wallpaper1024} 1024w, ${wallpaper} 1536w`,
+  },
+  standard, hidpi, indicators,
+}
 export const inspection = { lens, white, red, green, blue }
 
 export const keepAwakeMotion = lidMotion
 export const keepAwakeFrames = [running, closed, done] as const
 
+export const controlsFilm = {
+  src: macKeys,
+  srcHevc: macKeysHevc,
+  title: 'Keyboard and menu bar controls',
+  duration: '0:38',
+}
+
 export const keepAwakeDemo = {
   src: afterHours,
+  srcHevc: afterHoursHevc,
   title: 'Keep Awake with the lid closed',
   duration: '0:30',
 }
@@ -79,10 +99,7 @@ export type Asset = {
   autoplayOnDesktopLoad?: boolean
 }
 
-type AssetKey =
-  | 'healthFlow'
-  | 'panelFlow'
-  | 'profileFlow'
+type AssetKey = 'profileFlow'
 
 // A poster is what MediaFrame shows whenever the video is not playing, which
 // under reduced motion is always, so a video without one renders as a blank
@@ -92,26 +109,6 @@ type ImageAsset = Asset & { kind: 'image' }
 type VideoAsset = Asset & { kind: 'video'; poster: string }
 
 export const assets: Record<AssetKey, Asset> = {
-  healthFlow: {
-    kind: 'video',
-    src: healthFlowVideo,
-    srcHevc: healthFlowVideoHevc,
-    poster: healthFlowPoster,
-    posterSrcSet: `${healthFlowPoster480} 480w, ${healthFlowPoster640} 640w, ${healthFlowPoster960} 960w, ${healthFlowPoster} 1280w`,
-    sizes: '(min-width: 1200px) 640px, (min-width: 900px) 50vw, 100vw',
-    width: 1920,
-    height: 1080,
-    alt: "From Health, the OLED heat map switches between exposure history and the current reading.",
-  },
-  panelFlow: {
-    kind: 'video',
-    src: panelFlowVideo,
-    srcHevc: panelFlowVideoHevc,
-    poster: panelFlowPoster,
-    width: 1920,
-    height: 1080,
-    alt: "Candela’s menu bar shows a brightness adjustment, the Keep Display Awake timer and lid-closed option, and scaled resolutions for the ultrawide.",
-  },
   profileFlow: {
     kind: 'video',
     src: profileFlowVideo,

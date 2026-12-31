@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { ScenePicker } from './ScenePicker'
+import { playFilm, releaseFilm } from '../demo-player'
 import { oledStory as story } from '../content/copy'
 import historyMap from '../assets/oled/history.webp'
 import desk from '../assets/oled/desk.webp'
@@ -10,6 +12,7 @@ import dimIdle from '../assets/oled/dim-idle.mp4'
 import restoreIdle from '../assets/oled/restore-idle.mp4'
 import sequence from '../assets/oled/exposure.mp4'
 import film from '../assets/oled/film.mp4'
+import filmHevc from '../assets/oled/film-hevc.mp4'
 import './DeepSections.css'
 import './OledStory.css'
 
@@ -269,7 +272,7 @@ export function SectionProtection() {
     else setScene(i)
   }
   function endFilm() {
-    full.current?.pause()
+    if (full.current) releaseFilm(full.current)
     resetOrbit()
     setShowFilm(false)
     setStatus('ready')
@@ -301,10 +304,7 @@ export function SectionProtection() {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
               setShowFilm(true)
-              if (full.current) {
-                full.current.currentTime = 0
-                full.current.play().catch(() => {})
-              }
+              if (full.current) playFilm(full.current, film, filmHevc)
             }}>
               <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21">
                 <circle cx="12" cy="12" r="10.7" fill="none" stroke="currentColor" strokeWidth="1.35"/>
@@ -328,7 +328,7 @@ export function SectionProtection() {
               hidden={!showFrame || !idling} />}
             <canvas ref={outgoing} width="0" height="0" aria-hidden="true" />
           </div>
-          <figcaption className="oled-switch">
+          <ScenePicker label="OLED Care scenes" scenes={story.scenes} selected={selected} select={select}>
             {!reduced && <button type="button" className="oled-motion" onClick={toggle}
               aria-label={moving ? story.pause : paused ? story.resume : story.replay}>
               <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -337,13 +337,11 @@ export function SectionProtection() {
                   <path d="M20 10a8.1 8.1 0 1 0-2 7M20 4v6h-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"/>}
               </svg>
             </button>}
-            {story.scenes.map(({label},i) =>
-              <button type="button" key={label} aria-pressed={i === selected} title={i === scene && turningTo === null && idling ? story.replay : undefined} onClick={() => select(i)}>{label}</button>)}
-          </figcaption>
+          </ScenePicker>
         </figure>
       </div>
       <div className="oled-film" hidden={!showFilm}>
-        <video ref={full} controls playsInline preload="none" src={film} aria-label={story.heading} onEnded={endFilm} />
+        <video ref={full} controls playsInline preload="none" aria-label={story.heading} onEnded={endFilm} />
         <button type="button" ref={close} aria-label={story.close} onClick={endFilm}>
           <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M6 6 18 18M6 18 18 6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>

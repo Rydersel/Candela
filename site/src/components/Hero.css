@@ -141,37 +141,7 @@
   text-wrap: balance;
 }
 
-.hero-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem clamp(1.125rem, 2.1vw, 2rem);
-  margin-top: clamp(1.6rem, 2.2vw, 2.125rem);
-  font-size: clamp(.9125rem, 1.18vw, 1.09375rem);
-  font-weight: 600;
-  letter-spacing: -.02em;
-}
-
-.hero-actions a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: .6em;
-  min-height: 3.15em;
-  transition: color 160ms ease, filter 160ms ease;
-}
-
-.hero-actions svg { width: 1.25em; }
-.hero-cta {
-  padding-inline: 1.35em;
-  border-radius: 999px;
-  background: linear-gradient(105deg, #ffdc9e, #ffb352);
-  color: #201407;
-  box-shadow: 0 5px 32px #ffbb5512, inset 0 1px 0 #fff5;
-}
-
-.hero-cta:hover { filter: brightness(1.08); }
-.hero-quiet:hover { color: #ffce81; }
+.hero-copy .download-actions { margin-top: clamp(1.6rem, 2.2vw, 2.125rem); }
 
 .hero-brew {
   position: relative;
@@ -234,9 +204,6 @@
 @media (min-width: 901px) and (max-width: 1100px) {
   .hero-layout { width: 90%; }
   .hero-h1 span { font-size: .674em; }
-  .hero-actions { gap: 1.1rem; }
-  .hero-cta { padding-inline: 1.1em; }
-  .hero-actions a { gap: .45em; }
 }
 
 /* Leave room for the copy icon with WebKit's wider monospace metrics. */
@@ -259,21 +226,15 @@
   .hero-h1 { font-size: clamp(1.875rem, 9.4vw, 4rem); line-height: 1.05; }
   .hero-h1 span { font-size: .93em; margin-top: .035em; }
   .hero-sub { margin: 1.05em auto 0; font-size: 1.0625rem; }
-  .hero-actions { justify-content: center; font-size: 1rem; margin-top: 1.45rem; }
   .hero-brew { margin: .4rem auto 0; font-size: clamp(.75rem, 3.22vw, .92rem); }
   .hero-brew-status { text-align: center; }
   .hero-stage { top: auto; width: 112%; margin: 1rem -6% 0; }
+  .hero-copy .download-actions { margin-top: 1.45rem; }
 }
 @media (max-width: 520px) {
-  .hero-actions { gap: 1.1rem; font-size: clamp(.8rem, 3.8vw, 1rem); }
-  .hero-actions a { gap: .46em; min-height: 44px; }
-  .hero-cta { padding-inline: 1.08em; }
   .hero-sub { font-size: clamp(.9375rem, 4vw, 1.0625rem); }
 }
 @media (max-width: 365px) {
-  .hero-actions { gap: .75rem; }
-  .hero-actions a { gap: .3em; }
-  .hero-cta { padding-inline: .9em; }
   .hero-brew-dollar { display: none; }
   .hero-brew { font-size: min(.75rem, 3.48vw); gap: .5em; }
 }

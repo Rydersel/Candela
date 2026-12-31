@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { brew, githubStarLabel, hero } from '../content/copy'
+import { brew, hero } from '../content/copy'
 import { HeroBackdropSwirl } from './HeroBackdropSwirl'
+import { DownloadActions } from './DownloadActions'
 import { HeroComposition } from './HeroComposition'
 import './Hero.css'
 
@@ -68,7 +69,7 @@ export function Hero() {
   return (
     <section id="top" className="hero">
       <HeroBackdropSwirl />
-      <div className="hero-release" data-web-only="">
+      <div className="hero-release" role="group" aria-label={hero.release} data-web-only="">
         <strong className="hero-release-badge">{hero.release}</strong>
         <a href="#profiles">{hero.profiles}</a>
         <a href="#automation">{hero.automation}</a>
@@ -80,21 +81,7 @@ export function Hero() {
             <span>{hero.headline[1]}</span>
           </h1>
           <p className="hero-sub">{hero.sub}</p>
-          <div className="hero-actions">
-            <a className="hero-cta" href="/download?placement=hero">
-              <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
-                stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4" />
-              </svg>
-              {hero.ctaPrimary}
-            </a>{' '}
-            <a className="hero-quiet" href="/github?placement=hero">
-              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round">
-                <path d="m12 2 3 6.5 7 1-5 5 1.2 7L12 18l-6.2 3.5 1.2-7-5-5 7-1Z" />
-              </svg>
-              {githubStarLabel}
-            </a>
-          </div>
+          <DownloadActions placement="hero" />
           <BrewInstall />
         </div>
         <div className="hero-stage">

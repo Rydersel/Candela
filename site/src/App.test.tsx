@@ -28,7 +28,10 @@ describe('App navigation', () => {
     }))
 
     const { container, getAllByRole, getByRole } = render(<App />)
-    expect(getByRole('navigation', { name: 'Primary' })).toBeTruthy()
+    const header = getByRole('navigation', { name: 'Primary' })
+    expect(within(header).getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Candela', 'Docs', 'Guides', 'FAQ', 'GitHub', 'Download',
+    ])
     const downloads = [
       ...getAllByRole('link', { name: 'Download for macOS' }),
       ...getAllByRole('link', { name: 'Download' }),
@@ -58,7 +61,7 @@ describe('App navigation', () => {
     const profiles = getByRole('figure', { name: 'Example display profiles' })
     const job = getByRole('region', { name: 'Keep your Mac awake until the job finishes.' })
     for (const [label, target] of [['Profiles', profiles], ['CLI & AI agents', job]] as const) {
-      const link = getByRole('link', { name: label }) as HTMLAnchorElement
+      const link = within(getByRole('group', { name: 'New in 1.1:' })).getByRole('link', { name: label }) as HTMLAnchorElement
       expect(document.getElementById(link.hash.slice(1))?.contains(target)).toBe(true)
     }
 
@@ -92,6 +95,32 @@ describe('App navigation', () => {
     expect(within(picture).getByRole('img')).toBe(running)
     expect(within(job).getByRole('link', { name: 'Setup guide' }).getAttribute('href'))
       .toBe('/guides/keep-mac-awake-for-a-job/')
+  })
+
+  it('advances a single scene, restarts at the end and lets arrow keys move focus', () => {
+    vi.stubGlobal('IntersectionObserver', ObserverStub)
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }))
+    const { getByRole } = render(<App />)
+    for (const [label, names] of [
+      ['Keep Awake scenes', ['Running', 'Lid closed', 'Finished']],
+      ['OLED Care scenes', ['Exposure', 'Dimming', 'Restore', 'History']],
+    ] as const) {
+      const group = within(getByRole('group', { name: label }))
+      const selected = () => group.getByRole('button', { pressed: true })
+      expect(selected().textContent).toBe(names[0])
+      for (const next of names.slice(1)) {
+        fireEvent.click(getByRole('button', { name: 'Next scene, ' + next }))
+        expect(selected().textContent).toBe(next)
+      }
+      fireEvent.click(getByRole('button', { name: 'Start over, ' + names[0] }))
+      expect(selected().textContent).toBe(names[0])
+      fireEvent.keyDown(selected(), { key: 'ArrowLeft' })
+      expect(selected().textContent).toBe(names.at(-1))
+      expect(document.activeElement).toBe(selected())
+      fireEvent.keyDown(selected(), { key: 'ArrowRight' })
+      expect(document.activeElement).toBe(selected())
+      expect(selected().textContent).toBe(names[0])
+    }
   })
 
   it('keeps the feature overview aligned with the page narrative', () => {
@@ -136,9 +165,10 @@ describe('App navigation', () => {
     expect(navigation.contains(brand)).toBe(true)
     expect(brand.querySelector('img')?.getAttribute('alt')).toBe('')
     const desktop = getByRole('img', { name: /arranged as a desk of windows/ })
+    const release = within(getByRole('group', { name: 'New in 1.1:' }))
     for (const item of [
-      getByRole('link', { name: 'Profiles' }),
-      getByRole('link', { name: 'CLI & AI agents' }),
+      release.getByRole('link', { name: 'Profiles' }),
+      release.getByRole('link', { name: 'CLI & AI agents' }),
     ]) {
       expect(navigation.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       const headline = getByRole('heading', { level: 1 })
@@ -162,6 +192,11 @@ describe('App navigation', () => {
     const exposureMap = getByRole('img', { name: /illustration of the exposure grid/i })
     const history = getByRole('button', { name: 'History' })
     expect(exposureMap.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    const controls = within(getByRole('region', { name: 'Control your monitor with your Mac’s keys.' }))
+    expect(controls.getByRole('link', { name: 'Controls guide' }).getAttribute('href')).toBe('/docs/everyday-controls/')
+    const film = controls.getByRole('link', { name: 'Play film of Keyboard and menu bar controls (0:38)' })
+    expect(film.getAttribute('href')).toMatch(/mac-keys.*\.mp4$/)
 
     const sizes = within(getByRole('region', { name: 'HiDPI resolutions macOS leaves out.' }))
     expect(sizes.getByRole('link', { name: 'Resolution guide' }).getAttribute('href')).toBe('/docs/resolutions/')

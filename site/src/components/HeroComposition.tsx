@@ -18,6 +18,9 @@ import sunriseBg1800 from '../assets/captures/hero/sunrise-bg-1800.webp'
 import sunriseBg1200 from '../assets/captures/hero/sunrise-bg-1200.webp'
 import sunriseBg800 from '../assets/captures/hero/sunrise-bg-800.webp'
 import chassis from '../assets/captures/hero/chassis.webp'
+import chassis1610 from '../assets/captures/hero/chassis-1610.webp'
+import chassis1380 from '../assets/captures/hero/chassis-1380.webp'
+import chassis920 from '../assets/captures/hero/chassis-920.webp'
 import './HeroComposition.css'
 
 // Lay out the four production captures on the ultrawide panel. Width and
@@ -38,7 +41,9 @@ function slotSizes(widthPercent: number) {
 export function HeroComposition() {
   return (
     <div className="hero-comp">
-      <img className="hero-chassis" src={chassis} alt="" width="2300" height="1640" fetchPriority="high" />
+      <img className="hero-chassis" src={chassis} alt="" width="2300" height="1640" fetchPriority="high"
+        srcSet={`${chassis920} 920w, ${chassis1380} 1380w, ${chassis1610} 1610w, ${chassis} 2300w`}
+        sizes="(min-width: 1508px) 784px, (min-width: 1101px) 52vw, (min-width: 901px) 55vw, min(102vw, 753px)" />
       <div className="hero-glass" role="img" aria-label={desktopDescription}>
         <img
           className="hero-comp-bg"

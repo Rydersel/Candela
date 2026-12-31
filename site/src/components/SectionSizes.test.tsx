@@ -20,7 +20,7 @@ describe('SectionSizes', () => {
     const [standard, hidpi] = monitor.querySelectorAll('.type-comparison img')
     expect(getByText('Without HiDPI')).toBeTruthy()
     expect(getByText('With HiDPI')).toBeTruthy()
-    expect(standard.getAttribute('src')).toContain('type-1x.png')
+    expect(standard.getAttribute('src')).toContain('type-1x.webp')
     expect(hidpi.getAttribute('src')).toMatch(/^data:image\/svg\+xml|\.svg$/)
     expect(hidpi.classList.contains('type-hidpi')).toBe(true)
     expect(slider.getAttribute('max')).toBe('4')

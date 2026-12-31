@@ -68,74 +68,42 @@ export const navigation = {
   brand: "Candela",
   docs: "Docs",
   guides: "Guides",
-  research: "Research",
   faq: "FAQ",
   github: "GitHub",
   download: "Download",
   skip: "Skip to content",
 }
 
-// The five-second read: every key feature, one line each, in the order the
-// deep sections tell them. Most visitors never scroll past this band, so it
-// has to be the whole app in miniature.
-export const glance: Array<{
-  id: "controls" | "profiles" | "sizes" | "layouts" | "setup" | "protection" | "checkup" | "automation" | "more"
-  title: string
-  line: string
-}> = [
-  {
-    id: "protection",
-    title: "Protection",
-    line: "Dims an idle OLED and records where it gets lit.",
-  },
-  {
-    id: "controls",
-    title: "Controls",
-    line: "Adjust brightness, contrast and volume.",
-  },
-  {
-    id: "setup",
-    title: "Setup",
-    line: "Find the right settings automatically.",
-  },
-  {
-    id: "automation",
-    title: "Automation",
-    line: "Let screens sleep while builds and AI agents run.",
-  },
-  {
-    id: "sizes",
-    title: "Sizes",
-    line: "Find HiDPI resolutions macOS leaves out.",
-  },
-  {
-    id: "checkup",
-    title: "Checkup",
-    line: "Spot dead pixels and burn-in.",
-  },
-  {
-    id: "layouts",
-    title: "Layouts",
-    line: "Restore your desk when you reconnect.",
-  },
-  {
-    id: "profiles",
-    title: "Profiles",
-    line: "Switch settings with one shortcut.",
-  },
-  {
-    id: "more",
-    title: "And more",
-    line: "Explore more of the toolbox.",
-  },
-]
+export const glance = [
+  { id: "protection", title: "OLED Care" },
+  { id: "controls", title: "Controls" },
+  { id: "setup", title: "Setup" },
+  { id: "automation", title: "Automation" },
+  { id: "sizes", title: "HiDPI" },
+  { id: "checkup", title: "Checkup" },
+  { id: "layouts", title: "Layouts" },
+  { id: "profiles", title: "Profiles" },
+  { id: "more", title: "Toolbox" },
+] as const
 
 export type ProofItem = { title: string; body: string }
 
 export const controls = {
-  h2: "Every control, for every display.",
-  lead: "Adjust brightness, volume and contrast from the menu bar or keyboard. Candela checks what the monitor actually did and explains when HDR blocks a control.",
-}
+  heading: "Control your monitor",
+  accent: "with your Mac’s keys.",
+  lead: "Adjust brightness and volume on supported external displays just like on your MacBook. Fine-tune each display from the menu bar.",
+  link: "Controls guide",
+  play: "Play film",
+  hint: "Try the keys above",
+  example: "Interactive external monitor preview",
+  keys: [
+    { key: 'F1', label: 'Brightness down' },
+    { key: 'F2', label: 'Brightness up' },
+    { key: 'F10', label: 'Mute' },
+    { key: 'F11', label: 'Volume down' },
+    { key: 'F12', label: 'Volume up' },
+  ],
+} as const
 
 export const profiles = {
   heading: "One shortcut",
@@ -374,34 +342,32 @@ export const trust = {
   link: 'Privacy details',
 } as const
 
-// Heading for the FAQ section: a wayfinding label, not a lead.
-export const faqH2 = "FAQ"
+export const faq = [
+  {
+    q: "How is Candela different from MonitorControl or BetterDisplay?",
+    a: "Alongside everyday controls, Candela maps OLED exposure, dims bright areas that stay still and keeps a history of display checkups. If you use two utilities, let just one change your monitor’s hardware settings.",
+  },
+  {
+    q: "Should I keep my monitor’s built-in OLED care on?",
+    a: "Yes. Your monitor handles pixel shifting and refresh cycles. Candela adds protection on your Mac by dimming static areas in background windows while you work.",
+  },
+  {
+    q: "Will it work with my Mac and monitor?",
+    a: "You need an Apple silicon Mac running macOS 14 or later. Some docks and adapters block monitor controls. Open Diagnostics to see what works over your connection.",
+  },
+  {
+    q: "Which permissions does Candela need?",
+    a: "Accessibility lets the media keys control external displays. Optional Screen Recording access lets OLED Care measure brightness locally. Candela discards each screenshot after measuring it.",
+  },
+  {
+    q: "What if my monitor won’t report its settings?",
+    a: "Some monitors accept changes without reporting the result. When that happens, Candela shows the last value it sent and labels it “last written.”",
+  },
+] as const
 
-export const faq: Array<{ q: string; a: string }> = [
-  {
-    q: "How is this different from MonitorControl or BetterDisplay?",
-    a: "MonitorControl handles daily controls well, while BetterDisplay is a deeper display toolbox. Candela's difference is the care layer: exposure maps, active OLED protection, checkups, and a record of panel use. If you run two display utilities, let only one control a panel's hardware settings.",
-  },
-  {
-    q: "My monitor has its own OLED care. Isn't that enough?",
-    a: "Keep it on; Candela never touches it. Pixel shift, static-screen dimming and the refresh cycle are the only protections that run inside the panel. But the monitor only sees a video signal. It cannot tell your Dock from a still photo, whether you are at the desk, or which display you are looking at, so it has to dim cautiously, and it keeps no record you can read. Candela works from what the Mac knows, so it can protect harder without getting in your way, and it shows you where the wear is going. Think of it like a seatbelt and an airbag: both are protection, they cover different situations, and you would still want both in a car.",
-  },
-  {
-    q: "What do I need to run it?",
-    a: "macOS 14 Sonoma or later on an Apple Silicon Mac. Most DisplayPort, HDMI and USB-C connections carry the display controls Candela needs, but some docks and adapters block them. Diagnostics shows what each connected display supports.",
-  },
-  {
-    q: "What permissions does it ask for, and why?",
-    a: "Accessibility lets your keyboard's brightness and volume keys control external displays. Screen Recording is optional and is what turns on measured exposure sampling. Without it, a display you enroll still records its hours and which app held which part of it, and the heat map waits for real readings rather than drawing an estimate. Nothing is uploaded.",
-  },
-  {
-    q: "My monitor ignores every read. Does it still work?",
-    a: "Yes. Some monitors accept changes but report no useful values. Candela keeps the last value it successfully wrote and labels it as last written, never measured. Checkup marks unanswered questions as not observed instead of inventing a result.",
-  },
-]
-
-export const footer: { note: string } = {
-  note: "Candela is free and open source, MIT licensed.",
+export const footer = {
+  note: "Free and open source under the MIT license.",
+  requirements: "macOS 14 or later on Apple silicon",
 }
 
 // Guides: for people who arrive with a question and no idea Candela exists. The
@@ -417,7 +383,7 @@ export const guides: {
 } = {
   kicker: "Candela",
   h1: "Guides",
-  lead: "Check a new monitor, look after an OLED, control brightness and let your screens sleep during overnight jobs on a Mac.",
+  lead: "Practical advice for setting up, testing and protecting your displays on Mac.",
   listLabel: "Guides",
   updated: "Updated",
   tryPillars: ["Panel health", "Burn-in protection", "Display profiles", "CLI and automation"],
@@ -427,7 +393,6 @@ export const guides: {
 export const research = {
   ...guides,
   h1: "Research",
-  lead: "Investigations into display engineering, with source code, measurements and evidence you can inspect.",
   listLabel: "Research articles",
   more: "More research",
 }

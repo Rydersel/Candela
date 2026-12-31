@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ScenePicker } from './ScenePicker'
 import { DemoPlayer } from './DemoPlayer'
 import { keepAwakeDemo, keepAwakeFrames, keepAwakeMotion } from '../content/assets'
 import { automation } from '../content/copy'
@@ -24,19 +25,14 @@ export function SectionAutomation() {
               </p>
             ))}
           </div>
-          <div className="automation-actions">
+          <div className="film-actions">
             <DemoPlayer demo={keepAwakeDemo} filmLabel={automation.play} />
             <a href="/guides/keep-mac-awake-for-a-job/">{automation.guide} <span aria-hidden="true">↗</span></a>
           </div>
         </div>
         <figure className="automation-example" aria-label={automation.example}>
           <AutomationPreview scene={scene} />
-          <figcaption data-web-only="">
-            {automation.scenes.map((item, i) => (
-              <button key={item.label} type="button" aria-pressed={scene === i}
-                onClick={() => setScene(i)}>{item.label}</button>
-            ))}
-          </figcaption>
+          <ScenePicker label="Keep Awake scenes" scenes={automation.scenes} selected={scene} select={setScene} />
         </figure>
       </div>
     </section>

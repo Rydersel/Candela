@@ -96,6 +96,12 @@ export const onRequest = async (context: Context) => {
     url.hostname = canonicalHost
     return Response.redirect(url.toString(), 301)
   }
+  // Keep article URLs intact. Only the former listing moved to Guides.
+  if (['/research', '/research/', '/research/index.html', '/research/index.md'].includes(url.pathname)) {
+    url.pathname = url.pathname.endsWith('.md') ? '/guides/index.md' : '/guides/'
+    url.hash = 'research'
+    return Response.redirect(url.toString(), 301)
+  }
   const oldArticle = '/guides/reverse-engineered-oled-monitor'
   if ([oldArticle, `${oldArticle}/`, `${oldArticle}/index.html`, `${oldArticle}/index.md`].includes(url.pathname)) {
     url.pathname = '/research/reverse-engineered-oled-monitor/' + (url.pathname.endsWith('/index.md') ? 'index.md' : '')

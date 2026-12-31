@@ -11,9 +11,9 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function setup() {
+function setup(srcHevc?: string) {
   const { container, getByRole } = render(
-    <DemoPlayer demo={{ title: 'Keep Awake', duration: '30s', src: '/film.mp4' }} />,
+    <DemoPlayer demo={{ title: 'Keep Awake', duration: '30s', src: '/film.mp4', srcHevc }} />,
   )
   const link = getByRole('link', { name: /Watch demo/ })
   const dialog = container.querySelector('dialog')!
@@ -26,6 +26,33 @@ function setup() {
   document.addEventListener('click', openDemo)
   return { link, dialog, video }
 }
+
+it('requests the smaller film on demand and retries the original once on decoder failure', () => {
+  const { link, video, dialog } = setup('/film-hevc.mp4')
+  video.canPlayType = vi.fn().mockReturnValue('probably')
+  expect(video.hasAttribute('src')).toBe(false)
+  fireEvent.click(link)
+  expect(video.getAttribute('src')).toBe('/film-hevc.mp4')
+  expect(video.play).toHaveBeenCalledOnce()
+  fireEvent.error(video)
+  expect(video.src).toBe((link as HTMLAnchorElement).href)
+  expect(dialog.querySelector('p')!.hidden).toBe(true)
+  fireEvent.error(video)
+  expect(video.play).toHaveBeenCalledTimes(2)
+  expect(dialog.querySelector('p')!.hidden).toBe(false)
+  dialog.close()
+  fireEvent.error(video)
+  expect(video.hasAttribute('src')).toBe(false)
+  expect(dialog.querySelector('p')!.hidden).toBe(true)
+})
+
+it('uses the original immediately if Main 10 playback is uncertain', () => {
+  const { link, video } = setup('/film-hevc.mp4')
+  video.canPlayType = vi.fn().mockReturnValue('maybe')
+  fireEvent.click(link)
+  expect(video.src).toBe((link as HTMLAnchorElement).href)
+  expect(video.play).toHaveBeenCalledOnce()
+})
 
 it('plays inline with sound on request and releases the media when dismissed', () => {
   const { link, dialog, video } = setup()

@@ -1,3 +1,28 @@
+// Attach just one file, during the gesture that enables playback with sound.
+// Test the actual Main 10 profile. Some browsers recognize HEVC but cannot
+// decode 10-bit video. Keep links and modified clicks on the H.264 original.
+const hevcType = 'video/mp4; codecs="hvc1.2.4.L120.90, mp4a.40.2"'
+
+export function playFilm(video: HTMLVideoElement, src: string, hevc?: string, onError?: () => void) {
+  const playOriginal = () => {
+    video.onerror = onError ?? null
+    video.src = src
+    void video.play().catch(() => {})
+  }
+  if (!hevc || video.canPlayType(hevcType) !== 'probably') return playOriginal()
+  // A machine can advertise support and still fail to start its decoder.
+  video.onerror = playOriginal
+  video.src = hevc
+  void video.play().catch(() => {})
+}
+
+export function releaseFilm(video: HTMLVideoElement) {
+  video.onerror = null
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+}
+
 // Only the homepage hydrates React. Delegate so the guide and homepage
 // use the same player, even during hydration or in a client-only preview.
 export function openDemo(event: MouseEvent) {
@@ -17,15 +42,9 @@ export function openDemo(event: MouseEvent) {
   }
   dialog.onclose = () => {
     if (dialog.open) return
-    video.pause()
-    video.removeAttribute('src')
-    video.load()
+    releaseFilm(video)
     error.hidden = true
   }
-  video.onerror = () => { error.hidden = false }
   dialog.showModal()
-  // Starting playback during the gesture allows sound on mobile. If the
-  // browser requires another tap, the native controls are still available.
-  video.src = link.href
-  void video.play().catch(() => {})
+  playFilm(video, link.href, link.dataset.hevc, () => { error.hidden = false })
 }

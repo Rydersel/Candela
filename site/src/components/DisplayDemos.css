@@ -11,6 +11,7 @@
   gap: clamp(1.5rem, 4vw, 4.5rem);
   align-items: center;
 }
+.controls .display-demo-inner,
 .profiles .display-demo-inner {
   grid-template-columns: minmax(0, 54fr) minmax(0, 46fr);
 }
@@ -40,7 +41,7 @@
   color: var(--text-dim);
   text-wrap: balance;
 }
-.display-demo-copy a {
+.display-demo-copy > a, .recording-links a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
@@ -50,8 +51,8 @@
   color: var(--text);
   font-weight: 500;
 }
-.display-demo-copy a span { color: var(--accent); }
-.display-demo-copy a:hover { color: var(--accent); }
+.display-demo-copy > a span, .recording-links a span { color: var(--accent); }
+.display-demo-copy > a:hover, .recording-links a:hover { color: var(--accent); }
 
 /* The 16:9 opening is 2000 by 1125 in a 2160 by 1640 studio render. */
 .size-preview { min-width: 0; }

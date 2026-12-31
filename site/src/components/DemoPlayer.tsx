@@ -1,11 +1,11 @@
 import './DemoPlayer.css'
 
-type Demo = { src: string; title: string; duration: string; actionLabel?: string }
+type Demo = { src: string; srcHevc?: string; title: string; duration: string }
 
 export function DemoPlayer({ demo, filmLabel }: { demo: Demo; filmLabel?: string }) {
   return (
     <div className="demo-player" data-web-only="">
-      <a className="demo-play" href={demo.src} aria-haspopup="dialog" aria-label={demo.actionLabel ?? `${filmLabel ?? 'Watch demo'} of ${demo.title} (${demo.duration})`}>
+      <a className="demo-play" href={demo.src} data-hevc={demo.srcHevc} aria-haspopup="dialog" aria-label={`${filmLabel ?? 'Watch demo'} of ${demo.title} (${demo.duration})`}>
         {filmLabel ? (
           <svg aria-hidden="true" viewBox="0 0 24 24" width="23" height="23">
             <circle cx="12" cy="12" r="10.7" fill="none" stroke="currentColor" strokeWidth="1.35"/>

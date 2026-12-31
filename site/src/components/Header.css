@@ -107,19 +107,28 @@
 @media (max-width: 740px) {
   .site-nav {
     padding-inline: 1rem;
+    gap: .5rem;
   }
 
   .site-nav-link {
     display: none;
+    padding-inline: .5rem;
   }
 
-  .site-nav-link.nav-docs {
+  .site-nav-link.nav-docs,
+  .site-nav-link.nav-guides {
     display: inline-flex;
   }
 
   .site-nav-download {
     margin-left: 0;
   }
+}
+
+@media (max-width: 360px) {
+  .site-nav { padding-inline: .75rem; }
+  .site-nav-download { padding-inline: .65rem; }
+  .site-nav-link { padding-inline: .35rem; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

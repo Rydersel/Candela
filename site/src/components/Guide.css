@@ -3,6 +3,10 @@
   padding: clamp(7rem, 14vh, 10rem) 1.5rem clamp(4rem, 9vh, 7rem);
 }
 
+@media (max-width: 360px) {
+  .guide-page { padding-inline: 1rem; }
+}
+
 /* Reading measure. */
 .guide-article {
   width: min(100%, 46rem);
@@ -26,8 +30,8 @@
   margin-top: 0.8rem;
   font-family: var(--font-display);
   font-size: clamp(2.1rem, 4.5vw, 3.4rem);
-  font-stretch: 94%;
-  font-weight: 650;
+  font-stretch: 100%;
+  font-weight: 610;
   letter-spacing: -0.04em;
   line-height: 1.02;
   text-wrap: balance;
@@ -407,51 +411,11 @@
   }
 }
 
-/* A small social card: near-black field, amber bloom in one corner, fine grain. Gradients
-   and an inline noise SVG only; React never mounts on a guide page, so no swirl canvas. */
+/* A compact version of the homepage pitch for readers arriving by search. */
 .guide-try {
-  --guide-try-width: min(100vw - 3.5rem, 58rem);
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  width: var(--guide-try-width);
   margin-top: clamp(3rem, 7vh, 5rem);
-  margin-inline: calc((100% - var(--guide-try-width)) / 2);
-  padding: clamp(1.5rem, 3.5vw, 2.25rem) clamp(1.75rem, 4.5vw, 2.75rem);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  border-radius: calc(var(--radius) * 1.25);
-  background: var(--bg);
-  box-shadow:
-    0 1px 0 color-mix(in srgb, var(--accent) 12%, transparent) inset,
-    0 30px 80px -30px color-mix(in srgb, var(--accent) 38%, transparent);
-}
-
-.guide-try::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 62% 90% at 94% 8%,
-      color-mix(in srgb, var(--accent) 36%, transparent) 0%,
-      color-mix(in srgb, #b87020 18%, transparent) 38%,
-      color-mix(in srgb, #3b230d 8%, transparent) 66%,
-      transparent 100%),
-    radial-gradient(ellipse 28% 42% at 97% 4%,
-      rgba(255, 214, 140, 0.32) 0%,
-      color-mix(in srgb, var(--accent) 10%, transparent) 55%,
-      transparent 100%);
-}
-
-.guide-try::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  opacity: 0.06;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)' opacity='0.6'/%3E%3C/svg%3E");
+  padding-top: clamp(2rem, 5vh, 3rem);
+  border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
 }
 
 .guide-try-brand {
@@ -469,7 +433,6 @@
 }
 
 .guide-try h2 {
-  max-width: 24ch;
   margin-top: clamp(1.1rem, 3vw, 1.6rem);
   font-family: var(--font-display);
   font-size: clamp(1.75rem, 3.4vw, 2.6rem);
@@ -479,8 +442,9 @@
   text-wrap: balance;
 }
 
-.guide-try-wick {
-  color: var(--accent);
+.guide-try h2 span {
+  display: block;
+  color: color-mix(in srgb, var(--accent) 74%, var(--text));
 }
 
 .guide-try-pillars {
@@ -507,58 +471,14 @@
   margin-top: clamp(1.3rem, 3vw, 1.7rem);
 }
 
-.guide-try-primary,
-.guide-try-secondary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.9rem;
-  padding-inline: 1.3rem;
-  border-radius: calc(var(--radius) * 0.75);
-  font-size: 0.98rem;
-  font-weight: 650;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
-}
-
-.guide-try-primary {
-  background: var(--accent);
-  color: var(--bg);
-  box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--accent) 75%, transparent);
-}
-
-.guide-try-primary:hover {
-  background: color-mix(in srgb, var(--accent) 85%, white);
-  box-shadow: 0 12px 34px -12px color-mix(in srgb, var(--accent) 90%, transparent);
-}
-
-.guide-try-secondary {
-  border: 1px solid color-mix(in srgb, var(--text) 18%, transparent);
-  color: var(--text);
-}
-
-.guide-try-secondary:hover {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-}
-
 .guide-try-foss {
   margin-left: auto;
-  color: var(--accent);
-  font-size: 0.95rem;
-  font-weight: 500;
+  color: var(--text-dim);
+  font-size: .95rem;
 }
 
 @media (max-width: 700px) {
-  .guide-try {
-    --guide-try-width: 100%;
-  }
-
-  .guide-try::before {
-    background:
-      radial-gradient(ellipse 80% 55% at 90% 0%,
-        color-mix(in srgb, var(--accent) 30%, transparent) 0%,
-        color-mix(in srgb, #b87020 14%, transparent) 45%,
-        transparent 100%);
-  }
-
+  .guide-try .download-actions { justify-content: flex-start; }
   /* Inline pillars that wrap would open a line with a separator dot; a grid needs none. */
   .guide-try-pillars {
     display: grid;
@@ -608,53 +528,104 @@
   color: var(--accent);
 }
 
-.guide-list {
-  margin-top: clamp(2.5rem, 6vh, 4rem);
-}
-
-.guide-list li + li {
-  margin-top: 1rem;
-}
-
-.guide-list-link {
-  display: block;
-  padding: clamp(1.25rem, 3vw, 1.75rem);
-  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-  transition: border-color 150ms ease, background-color 150ms ease;
-}
-
-.guide-list-link:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
-}
-
-.guide-list-link h2 {
+.guide-index {
+  width: min(100%, 62rem);
+  margin-inline: auto;
   font-family: var(--font-display);
-  font-size: clamp(1.25rem, 2vw, 1.6rem);
-  font-weight: 650;
-  letter-spacing: -0.025em;
+}
+.guide-index .guide-intro h1 {
+  margin: 0;
+  font-size: clamp(2.75rem, 5vw, 4rem);
+  font-weight: 610;
+  font-stretch: 100%;
+}
+.guide-index .guide-lead {
+  margin-top: .85rem;
+  font-size: clamp(1.05rem, 1.6vw, 1.25rem);
+  text-wrap: balance;
+}
+.guide-index #research {
+  margin-top: clamp(3rem, 6vw, 5rem);
+}
+#research-heading {
+  font-size: clamp(2rem, 3.5vw, 2.8rem);
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.12;
+}
+.guide-list {
+  list-style: none;
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+}
+#research .guide-list { margin-top: 1.25rem; }
+.guide-list li {
+  border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+}
+.guide-list-link {
+  display: flex;
+  align-items: center;
+  gap: clamp(1rem, 3vw, 2.5rem);
+  padding-block: clamp(1.35rem, 2.8vw, 2.1rem);
+}
+.guide-list-link :is(h2, h3) {
+  font-size: clamp(1.3rem, 2.3vw, 1.7rem);
+  font-weight: 595;
+  letter-spacing: -.026em;
   line-height: 1.2;
+  text-wrap: balance;
 }
-
-.guide-list-link p {
-  margin-top: 0.5rem;
+.guide-list-link:hover :is(h2, h3),
+.guide-list-link:focus-visible :is(h2, h3),
+.guide-arrow { color: color-mix(in srgb, var(--accent) 74%, var(--text)); }
+.guide-arrow { font-size: 1.3rem; margin-left: auto; }
+.guide-summary {
+  margin-top: .5rem;
   color: var(--text-dim);
-  line-height: 1.6;
+  line-height: 1.5;
+  text-wrap: pretty;
 }
-
 .guide-list-meta {
-  font-size: var(--fs-small);
-  font-variant-numeric: tabular-nums;
+  margin-top: .7rem;
+  font: 500 var(--fs-small)/1.45 var(--font-sans);
+  color: var(--text-dim);
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .guide-try-primary,
-  .guide-try-secondary,
-  .guide-list-link {
-    transition: none;
-  }
+@media (min-width: 651px) {
+  .guide-list-meta span::after { content: ' · '; }
+}
+.guide-still {
+  position: relative;
+  flex: none;
+  width: 23%;
+  aspect-ratio: 1.6;
+  overflow: hidden;
+  border-radius: calc(var(--radius) * .7);
+}
+.guide-still img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.guide-still[data-guide="keep-mac-awake-for-a-job"] img { object-fit: cover; }
+/* Show the brightness controls at thumbnail size. */
+.guide-still[data-guide="external-monitor-brightness-mac"] img {
+  object-fit: cover;
+  transform: scale(1.85);
+  transform-origin: center 8%;
+}
+.guide-still .guide-lens {
+  position: absolute;
+  inset: 13% 20%;
+  width: 60%;
+  height: 74%;
+}
+@media (max-width: 650px) {
+  .guide-index .guide-lead { text-wrap: pretty; }
+  .guide-list-link { gap: .9rem; }
+  .guide-list-link :is(h2, h3) { font-size: clamp(1.02rem, 4.6vw, 1.3rem); }
+  .guide-still { width: 26%; aspect-ratio: 1.28; }
+  .guide-arrow, .guide-summary { display: none; }
+  .guide-list-meta { margin-top: .4rem; font-size: .77rem; }
+  .guide-list-meta span { display: block; }
 }
 
 .guide-hero .demo-player {

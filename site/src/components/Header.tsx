@@ -28,8 +28,7 @@ export function Header({
           </a>
           <div className="site-nav-links">
             <a className="site-nav-link nav-docs" href="/docs/">{navigation.docs}</a>
-            <a className="site-nav-link" href="/research/">{navigation.research}</a>
-            <a className="site-nav-link" href="/guides/">
+            <a className="site-nav-link nav-guides" href="/guides/">
               {navigation.guides}
             </a>
             <a className="site-nav-link" href={faqHref}>

@@ -306,7 +306,16 @@ describe('research routes', () => {
     expect(next).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
   })
-  it.each(['/docs/', '/docs/awake/', '/research/', '/research/reverse-engineered-oled-monitor/'])('serves the Markdown twin for %s', async (path) => {
+  it.each(['', '/', '/index.html', '/index.md'])('redirects the former listing %s to Guides', async (suffix) => {
+    const { context, next, fetch } = contextFor(undefined, `/research${suffix}?source=bookmark`)
+    const response = await onRequest(context)
+    expect(response.status).toBe(301)
+    const page = suffix === '/index.md' ? '/guides/index.md' : '/guides/'
+    expect(response.headers.get('location')).toBe(`https://candela.fyi${page}?source=bookmark#research`)
+    expect(next).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it.each(['/docs/', '/docs/awake/', '/research/reverse-engineered-oled-monitor/'])('serves the Markdown twin for %s', async (path) => {
     const { context, fetch } = contextFor('text/markdown', path)
     const response = await onRequest(context)
     expect(response.headers.get('content-type')).toContain('text/markdown')
@@ -318,6 +327,7 @@ describe('research routes', () => {
 it('routes research requests through the production Markdown middleware', () => {
   const routes = JSON.parse(readFileSync(new URL('../public/_routes.json', import.meta.url), 'utf8'))
   expect(routes.include).toContain('/docs/*')
+  expect(routes.include).toContain('/research')
   expect(routes.include).toContain('/research/*')
   expect(routes.exclude).not.toContain('/research/*')
 })

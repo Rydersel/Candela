@@ -25,9 +25,9 @@ export function SectionSizes() {
         </div>
         <figure className="size-preview" aria-label={sizes.example} style={style}>
           <div className="size-monitor" role="img" aria-label={sizes.alt}>
-            <img src={desktop.panel} width="2160" height="1640" alt="" loading="lazy" />
+            <img {...desktop.panel} alt="" loading="lazy" />
             <div className="size-glass">
-              <img src={desktop.wallpaper} width="1536" height="998" alt="" loading="lazy" />
+              <img {...desktop.wallpaper} alt="" loading="lazy" />
               <div className="type-comparison">
                 <div>
                   <img className="type-standard" src={desktop.standard} width="144" height="480" alt="" loading="lazy" />

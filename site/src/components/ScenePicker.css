@@ -1,0 +1,76 @@
+/* The scene controls sit below the product, leaving its silhouette clear. */
+.scene-picker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  font: 545 clamp(.875rem, 1.17vw, 1rem)/1.2 var(--font-display);
+  letter-spacing: -.012em;
+}
+
+.scene-picker button {
+  position: relative;
+  min-height: 44px;
+  color: var(--text-dim);
+  cursor: pointer;
+  touch-action: manipulation;
+  border-radius: 2rem;
+  white-space: nowrap;
+  letter-spacing: inherit;
+  transition: color 160ms ease, background-color 160ms ease;
+}
+
+.scene-options {
+  display: flex;
+  border-radius: 2rem;
+  padding: 0 3px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--deep-edge);
+}
+
+.scene-options button { padding-inline: clamp(.75rem, 1.14vw, 1rem); }
+.scene-options button::before {
+  content: '';
+  position: absolute;
+  inset: 3px 0;
+  border-radius: inherit;
+}
+.scene-options [aria-pressed=true] { color: #ffca7b; }
+.scene-options [aria-pressed=true]::before {
+  background: rgb(255 190 91 / 10%);
+  box-shadow: inset 0 0 0 1px rgb(255 192 104 / 18%);
+}
+.scene-picker > button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  box-shadow: inset 0 0 0 1px var(--deep-edge);
+}
+.scene-picker > button svg { width: 1.2rem; }
+.scene-picker .scene-next {
+  color: #ffca7b;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--deep-seam);
+}
+@media (hover: hover) {
+  .scene-picker button:hover { color: #fff; }
+  .scene-options [aria-pressed=false]:hover::before { background: var(--deep-sheen); }
+  .scene-picker > button:hover { background-color: var(--deep-glow-strong); }
+}
+.scene-picker button:active { background-color: var(--deep-sheen); }
+@media (max-width: 970px) {
+  .scene-picker { gap: .35rem; }
+  .scene-options button { padding-inline: .65rem; }
+}
+@media (max-width: 510px) {
+  .scene-picker { font-size: clamp(.8125rem, 3.55vw, .92rem); }
+  .scene-options button { padding-inline: clamp(.46rem, 2vw, .72rem); }
+}
+@media (max-width: 350px) {
+  .oled-figure .scene-options button { padding-inline: .27rem; }
+}
+@media (forced-colors: active) {
+  .scene-picker button[aria-pressed=true], .scene-picker > button { outline: 1px solid ButtonText; outline-offset: -4px; }
+}

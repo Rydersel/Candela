@@ -7,7 +7,6 @@ import {
   buildSitemap,
   guideMetadata,
   guidesIndexMetadata,
-  researchIndexMetadata,
   htmlToAgentMarkdown,
   inlineStylesheet,
   injectAppMarkup,
@@ -327,15 +326,14 @@ test('validateSeoOutput requires every page in the sitemap', () => {
 })
 
 
-test('research metadata gives the article and hub their canonical identities', () => {
+test('research keeps its canonical URL and points back to the section on Guides', () => {
   const research = { ...guide, section: 'research', author: 'Ryder Selikow', path: '/research/investigation/' }
   const html = guideMetadata(landingShell, research)
   assert.match(html, /rel="canonical" href="https:\/\/candela\.fyi\/research\/investigation\/"/)
   const ld = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])
   assert.equal(ld[0].author.name, 'Ryder Selikow')
   assert.equal(ld[1].itemListElement[1].name, 'Research')
-  assert.equal(ld[1].itemListElement[1].item, 'https://candela.fyi/research/')
-  assert.match(researchIndexMetadata(landingShell), /<title>Research \| Candela<\/title>/)
+  assert.equal(ld[1].itemListElement[1].item, 'https://candela.fyi/guides/#research')
 })
 
 test('the manual includes every guide and keeps GitHub and website links usable', async () => {

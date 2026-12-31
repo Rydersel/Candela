@@ -1,153 +1,40 @@
-/* The features at a glance: nine beats sitting on one continuous rail that
-   runs the full viewport width, entering from one edge and leaving by the
-   other. Explicitly not cards: no boxes, no surfaces, one line and nine
-   stations on it. */
-
 .glance {
-  /* Mixes chosen for contrast against --bg: the dots compute above 3:1. */
-  --rail: color-mix(in srgb, var(--text) 20%, transparent);
-  --rail-bright: color-mix(in srgb, var(--text) 45%, transparent);
-  --rail-glow: color-mix(in srgb, var(--accent) 55%, transparent);
-
-  position: relative;
-  overflow: clip;
-  padding: clamp(3rem, 7vh, 4.5rem) 1.5rem;
+  width: min(90%, 73rem);
+  margin: 0 auto clamp(1.25rem, 3.5vw, 3.25rem);
 }
 
-.glance-loop {
-  position: relative;
+.glance ul {
   display: grid;
   grid-template-columns: repeat(9, minmax(0, 1fr));
-  gap: clamp(1rem, 1.5vw, 1.4rem);
-  max-width: 78rem;
-  margin: 0 auto;
+  list-style: none;
+  border-block: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  padding-block: clamp(.75rem, 1.65vw, 1.5rem);
 }
 
-/* The rail: full-bleed, so the line reads as passing through this stretch of
-   the page rather than starting and stopping with the text. */
-.glance-loop::before {
-  content: '';
-  position: absolute;
-  top: 3px;
-  left: 50%;
-  width: 100vw;
-  height: 1px;
-  transform: translateX(-50%);
-  background: var(--rail);
+.glance a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .5em;
+  padding-block: .55rem;
+  border-radius: 6px;
+  font: 530 clamp(.875rem, 1.2vw, 1rem)/1.25 var(--font-display);
+  color: color-mix(in srgb, var(--text) 68%, var(--text-dim));
 }
 
-.glance-beat {
-  position: relative;
+.glance svg {
+  width: 1.48em;
+  height: 1.48em;
+  color: color-mix(in srgb, var(--accent) 73%, var(--text));
 }
 
-/* Station dot, centered on the rail. */
-.glance-beat::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 1px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  border: 1px solid var(--rail-bright);
-  background: var(--bg);
-  transition:
-    background 160ms ease,
-    border-color 160ms ease,
-    box-shadow 160ms ease;
+.glance a:is(:hover, :focus-visible) {
+  color: #ffcf85;
+  text-decoration: underline;
+  text-underline-offset: .25em;
 }
 
-.glance-link {
-  display: block;
-  padding-top: 1.9rem;
-  border-radius: calc(var(--radius) / 2);
-}
-
-/* The ring hugs a rounded block and stands clear of the rail it crosses. */
-.glance-link:focus-visible {
-  outline-offset: 5px;
-}
-
-.glance-title {
-  display: block;
-  font-size: 1.125rem;
-  font-weight: 600;
-  transition: color 160ms ease;
-}
-
-.glance-line {
-  display: block;
-  margin-top: 0.4rem;
-  font-size: calc(var(--fs-body) * 0.88);
-  line-height: 1.5;
-  color: var(--text-dim);
-  text-wrap: pretty;
-}
-
-.glance-link:hover .glance-title {
-  color: var(--accent);
-}
-
-.glance-beat:has(.glance-link:hover)::before {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 12px 2px var(--rail-glow);
-}
-
-/* The band turns vertical on smaller screens:
-   same rail, same stations, read top to bottom. */
-@media (max-width: 1100px) {
-  .glance {
-    padding-block: clamp(3rem, 8vh, 4.5rem);
-  }
-
-  .glance-loop {
-    grid-template-columns: 1fr;
-    gap: 1.75rem;
-    max-width: 30rem;
-  }
-
-  /* Vertically the rail still passes through the band rather than starting
-     inside it: it overshoots into the section padding and the mask fades
-     both ends, so the rail dissolves into the dark and re-emerges at each
-     deep section's station marker below. The arithmetic that keeps the
-     dissolve complete: alpha only reaches zero at the box ends, and the
-     section's overflow clips at its padding edge, so the overshoot must not
-     exceed the padding's clamp minimum (3rem). The literal black is
-     geometry, not paint: mask-image reads only the alpha channel, so no
-     painted colour bypasses the palette. */
-  .glance-loop::before {
-    top: -3rem;
-    bottom: -3rem;
-    left: 3px;
-    width: 1px;
-    height: auto;
-    transform: none;
-    mask-image: linear-gradient(
-      to bottom,
-      transparent,
-      black 3rem,
-      black calc(100% - 3rem),
-      transparent
-    );
-  }
-
-  .glance-beat::before {
-    top: 0.5em;
-    left: 0;
-  }
-
-  .glance-link {
-    padding-top: 0;
-    padding-left: 1.9rem;
-  }
-
-  .glance-title {
-    display: inline;
-  }
-
-  .glance-line {
-    display: block;
-    margin-top: 0.2rem;
-  }
+@media (max-width: 890px) {
+  .glance ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .glance a { font-size: clamp(.8125rem, 3.65vw, 1rem); gap: .35em; }
 }

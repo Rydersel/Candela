@@ -88,39 +88,7 @@
   mask-composite: intersect;
 }
 .oled-scene video[data-visible] {opacity:1}
-.oled-switch {
-  display:flex;
-  justify-content:center;
-  align-items:center;
-  gap:clamp(.9rem,1.75vw,1.6rem);
-  position:relative;
-  margin-top:clamp(-2rem, -2.25vw, -1rem);
-}
-.oled-switch button {
-  position:relative;
-  cursor:pointer;
-  color:var(--text-dim);
-  font-size: clamp(.9rem, 1.2vw, 1rem);
-  min-height:44px;
-  font-weight:500;
-  transition:color 180ms ease;
-}
-.oled-switch button:hover {color:var(--text)}
-.oled-switch [aria-pressed=true] {color:var(--accent)}
-.oled-switch [aria-pressed=true]::after {
-  content:'';
-  position:absolute;
-  inset:auto 1px 6px;
-  height:1px;
-  background:var(--deep-seam);
-}
-.oled-motion {
-  display:grid;
-  width:2.25rem;
-  place-items:center;
-  margin-right:-.5rem;
-}
-.oled-motion svg {width:1.16em; height:1.16em;}
+.oled-figure .scene-picker { margin-top: clamp(-1.6rem, -1.5vw, -.5rem); }
 .oled-film {
   position:relative;
   max-width:min(54rem, 132vh);
@@ -148,7 +116,7 @@
 @media(max-width:970px) {
   .oled-composition:not([hidden]) {width: 100%; gap:1rem; grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
   .oled-figure {--overhang: 6%}
-  .oled-switch { margin-top:-.25rem; }
+  .oled-figure .scene-picker { margin-top: 0; }
   .oled-description h2 {font-size:clamp(1.95rem, 4.15vw, 2.45rem);}
   .oled-actions {gap:0 1rem;font-size:.9rem;}
 }
@@ -162,13 +130,13 @@
   .oled-actions {justify-content:center; margin-top:.5rem;gap:0 1.4rem;font-size:.975rem;}
   .oled-figure {width:100%; --overhang: 14%; margin-top:.25rem;}
   .oled-captions p {text-wrap:balance;}
-  .oled-switch {gap:clamp(.75rem,3vw,1.2rem);margin-top:0;}
-  .oled-switch button {font-size:.92rem}
+}
+@media(max-width:450px) {
+  .oled-figure .scene-picker { margin-inline: -.875rem; }
+  .oled-figure { position: relative; }
+  .oled-figure .oled-motion { position: absolute; left: .875rem; bottom: calc(100% + .3rem); }
 }
 @media(max-width:430px){
-  .oled-switch {gap:0;justify-content:space-between;}
-  .oled-switch button {font-size:clamp(.76rem,3.7vw,.95rem)}
-  .oled-motion{width:1.5rem;margin-right:0}
   .oled-actions{gap:0 1rem;font-size:clamp(.84rem,3.96vw,.98rem)}
 }
 

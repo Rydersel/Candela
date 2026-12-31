@@ -1,0 +1,67 @@
+<!doctype html>
+<!-- Run npm run dev and capture /social-card/site.html at 1200 × 630
+     in Chromium with reduced motion. The card is not a production route. -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Candela link preview</title>
+  <style>
+    #card {
+      width: 1200px;
+      height: 630px;
+      display: flex;
+      align-items: center;
+      padding-left: 64px;
+    }
+    #card .copy { z-index: 1; }
+    #card .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 32px;
+      font-weight: 600;
+      letter-spacing: -.03em;
+    }
+    #card .brand img { width: 37px; }
+    #card h1 {
+      margin-block: 60px 46px;
+      width: 488px;
+      font-size: 77px;
+      line-height: .99;
+    }
+    #card h1 span { font-size: 50px; margin-top: 16px; }
+    #card p { color: #d1cbc5; font-size: 25px; font-weight: 470; letter-spacing: -.015em; }
+    #card .hero-stage {
+      width: 680px;
+      top: 0;
+      margin: 0 0 0 -24px;
+      flex: none;
+    }
+    #card .hero-backdrop, #card .hero-comp-slot { animation: none; }
+    #card .hero-comp::before { content: none; }
+  </style>
+</head>
+<body>
+  <div id="card" class="hero">
+    <div class="copy">
+      <div class="brand"><img src="../src/assets/candela-c.svg" alt="" />Candela</div>
+      <h1 class="hero-h1">The display software <span>Apple forgot to ship.</span></h1>
+      <p>Free and open source for Mac.</p>
+    </div>
+    <div class="hero-stage"></div>
+  </div>
+  <script type="module">
+    import { createElement } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { HeroComposition } from '../src/components/HeroComposition'
+    import { HeroBackdropSwirl } from '../src/components/HeroBackdropSwirl'
+    import '../src/theme.css'
+    import '../src/components/Hero.css'
+    const card = document.getElementById('card')
+    createRoot(card.querySelector('.hero-stage')).render(createElement(HeroComposition))
+    const background = document.createElement('div')
+    card.prepend(background)
+    createRoot(background).render(createElement(HeroBackdropSwirl))
+  </script>
+</body>
+</html>
