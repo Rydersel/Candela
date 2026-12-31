@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { overviewFilm } from '../content/assets'
 import { brew, hero } from '../content/copy'
 import { HeroBackdropSwirl } from './HeroBackdropSwirl'
+import { DemoPlayer } from './DemoPlayer'
 import { DownloadActions } from './DownloadActions'
 import { HeroComposition } from './HeroComposition'
+import './DeepSections.css'
 import './Hero.css'
 
 function BrewInstall() {
@@ -70,7 +73,7 @@ export function Hero() {
     <section id="top" className="hero">
       <HeroBackdropSwirl />
       <div className="hero-release" role="group" aria-label={hero.release} data-web-only="">
-        <strong className="hero-release-badge">{hero.release}</strong>
+        <strong>{hero.release}</strong>
         <a href="#profiles">{hero.profiles}</a>
         <a href="#automation">{hero.automation}</a>
       </div>
@@ -84,9 +87,14 @@ export function Hero() {
           <DownloadActions placement="hero" />
           <BrewInstall />
         </div>
-        <div className="hero-stage">
-          <HeroComposition />
-        </div>
+        <figure className="hero-display">
+          <div className="hero-stage">
+            <HeroComposition />
+          </div>
+          <figcaption className="film-actions">
+            <DemoPlayer id="overview" demo={overviewFilm} filmLabel={hero.watch} />
+          </figcaption>
+        </figure>
       </div>
     </section>
   )

@@ -22,6 +22,7 @@ export const hero: {
   h1: string
   sub: string
   ctaPrimary: string
+  watch: string
   foss: string
   release: string
   profiles: string
@@ -31,15 +32,16 @@ export const hero: {
   headline: heroHeadline,
   sub: "Reduce OLED burn-in risk, unlock more HiDPI resolutions and control every display from your Mac.",
   ctaPrimary: "Download for macOS",
+  watch: "Watch overview",
   foss: "Free and open source, forever.",
-  release: "New in 1.1:",
+  release: "New in 1.1",
   profiles: "Profiles",
   automation: "CLI & AI agents",
 }
 
 export const desktopDescription = "Candela's settings, heat map and menu-bar controls arranged as a desk of windows over a macOS desktop."
 
-export const githubStarLabel = "Star on GitHub"
+export const githubViewLabel = "View on GitHub"
 
 // The hero's click-to-copy Homebrew command.
 export const brew: {
@@ -91,9 +93,9 @@ export type ProofItem = { title: string; body: string }
 export const controls = {
   heading: "Control your monitor",
   accent: "with your Mac’s keys.",
-  lead: "Adjust brightness and volume on supported external displays just like on your MacBook. Fine-tune each display from the menu bar.",
+  lead: "Adjust brightness and volume on external monitors as easily as on your MacBook. Fine-tune each one from the menu bar.",
   link: "Controls guide",
-  play: "Play film",
+  play: "Play demo",
   hint: "Try the keys above",
   example: "Interactive external monitor preview",
   keys: [
@@ -108,8 +110,8 @@ export const controls = {
 export const profiles = {
   heading: "One shortcut",
   accent: "for the whole desk.",
-  body: "Save a display profile for each part of your day. Dim just your laptop for the evening, or change every display at once. Switch from the menu bar or with a keyboard shortcut.",
-  detail: "Choose which settings to save for each display, from brightness and volume to resolution and refresh rate. Undo brings back your previous settings.",
+  body: "Switch from a bright workspace to softer evening light in one keystroke. Save a profile for one display or all of them.",
+  detail: "Choose which settings to save, from brightness and volume to resolution and refresh rate. Switch from the menu bar or keyboard. Undo brings back your previous settings.",
   link: "How to save a profile",
   watch: "Watch full size",
   example: "Example display profiles",
@@ -119,7 +121,7 @@ export const automation = {
   heading: 'Keep your Mac awake',
   accent: 'until the job finishes.',
   guide: 'Setup guide',
-  play: 'Play film',
+  play: 'Play demo',
   example: 'A video render with Candela',
   scenes: [
     {
@@ -150,19 +152,19 @@ export const automation = {
 // The capture was rotated. Use the landscape dimensions for this desktop.
 // The 1× text strip illustrates these sizes in the order below.
 export const sizes = {
-  heading: 'HiDPI resolutions',
+  heading: 'Resolutions',
   accent: 'macOS leaves out.',
-  lead: 'Candela lets you scale text and windows while keeping your display at its native resolution.',
+  lead: 'Unlock additional HiDPI resolutions that macOS leaves out and run your display at its native resolution for a crisp, pixel-perfect picture.',
   guide: 'Resolution guide',
   example: 'HiDPI comparison on a 4K display',
   label: 'Preview a desktop size',
   larger: 'Larger',
   smaller: 'Smaller',
   looksLike: 'Looks like',
-  standard: 'Without HiDPI',
-  hidpi: 'With HiDPI',
+  standard: 'Standard (1×)',
+  hidpi: 'HiDPI (2×)',
   note: 'Magnified 4K illustration. Results vary by display.',
-  alt: 'The same Aa lettering at the same size. The edges look softer without HiDPI and sharper with HiDPI.',
+  alt: 'The same Aa lettering at the same size. The edges look softer at standard 1× and sharper with HiDPI at 2×.',
   examples: [
     [2304, 1296],
     [2560, 1440],
@@ -175,7 +177,7 @@ export const sizes = {
 export const layouts = {
   heading: 'Your desk,',
   accent: 'remembered.',
-  lead: 'Save your layout once. When you reconnect, Candela restores each display’s position and rotation.',
+  lead: 'Plug back in and pick up where you left off. Candela can restore each display’s saved position, rotation and brightness.',
   alt: 'A MacBook alongside an ultrawide monitor and a second display in portrait orientation.',
   guide: 'Saved layouts',
 } as const
@@ -183,7 +185,7 @@ export const layouts = {
 export const setup = {
   heading: 'The right settings,',
   accent: 'automatically.',
-  lead: 'Candela detects each monitor and sets up its controls. Preview the recommended resolution before you switch.',
+  lead: 'Candela automatically configures each monitor’s controls, detects its maximum refresh rate and matches the resolution to its size and pixel density for a clear, crisp image.',
   alt: 'Candela detects two monitors, recommends a resolution for the portrait display and offers OLED protection for the ultrawide.',
   play: 'Play setup',
   pause: 'Pause setup',
@@ -298,7 +300,7 @@ export const more = {
     {
       id: 'virtual',
       title: 'Virtual displays',
-      body: 'Record or share a separate desktop.',
+      body: 'Share a separate desktop, record it or give it to a compatible AI agent.',
     },
     {
       id: 'shortcuts',
@@ -503,9 +505,9 @@ export const terms = {
 export const oledStory = {
   heading: 'Protect your OLED.',
   accent: 'While you work.',
-  play: 'Play film',
+  play: 'Play demo',
   duration: '0:50',
-  close: 'Close film',
+  close: 'Close demo',
   guide: 'OLED Care guide',
   pause: 'Pause animation',
   resume: 'Resume animation',
@@ -513,12 +515,12 @@ export const oledStory = {
   scenes: [
     {
       label: 'Exposure',
-      description: 'Candela maps light exposure across 240 zones. It can dim bright, static areas without dimming your active window.',
+      description: 'Candela intelligently adapts to what’s on your screen. It tracks brightness, motion and exposure across 240 zones to selectively dim static content while keeping your work bright and helping prevent OLED burn-in.',
       alt: 'A 3D illustration of the exposure grid. The peaks trace the bright, stationary window on the left.',
     },
     {
       label: 'Dimming',
-      description: 'Enable automatic dimming for bright areas that stay still in background windows. The more exposure, the deeper the dimming.',
+      description: 'Turn on automatic dimming and Candela adapts to each zone’s exposure history. More exposure, deeper dimming.',
       alt: 'The white page on the left dims while the notes you’re editing on the right stay bright.',
     },
     {

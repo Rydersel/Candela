@@ -1,4 +1,5 @@
 .hero {
+  display: flow-root;
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -27,34 +28,44 @@
 }
 
 .hero-release {
+  /* Keep the badge slim while giving each link a full touch target. */
+  --badge-inset: max(0px, 22px - 1.05em);
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  column-gap: .35em;
-  /* Keep the badge near the header without moving the headline. */
-  --release-space: clamp(6rem, 9vw, 8.75rem);
-  min-height: var(--release-space);
-  padding-block-end: calc(var(--release-space) / 2 - .5em);
-  padding-inline: .5rem;
+  width: fit-content;
+  max-width: calc(100% - 1rem);
+  margin: clamp(.75rem, 1.2vw, 1.25rem) auto 0;
   font-size: clamp(.8125rem, 3.65vw, .9375rem);
   font-weight: 500;
-  color: color-mix(in srgb, var(--text) 70%, var(--text-dim));
+  line-height: 1.3;
+  text-align: center;
+  color: #e9e7e5;
 }
 
-.hero-release-badge {
-  margin-inline-end: .35em;
-  padding-inline: .68em;
-  border-radius: 5px;
-  font-size: .95em;
-  line-height: 1.8;
-  font-weight: 610;
-  letter-spacing: -.005em;
+.hero-release::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--badge-inset) 0;
+  border-radius: 6px;
+  background: linear-gradient(#2b2a2c, #232225);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 9%);
+}
+
+.hero-release strong {
+  align-self: stretch;
+  display: grid;
+  align-items: center;
+  margin-block: var(--badge-inset);
+  padding: .4em .76em;
+  border-radius: 6px 0 0 6px;
   color: #ffcf85;
+  font-weight: 610;
   /* Echo the two bands of light in the hero. */
   background: linear-gradient(66deg,
     #fbba5e19 16%, #f9a4352c 28%, #f9a43513 28.5%,
-    #f9a43517 48%, #f9a43527 61%, #f9a43512 61.5%);
+    #f9a43517 48%, #f9a43527 61%, #f9a43512 61.5%), #2b2116;
   box-shadow: inset 0 1px #ffcf8030, inset 0 -1px #bf7a2119;
 }
 
@@ -62,31 +73,27 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  font-size: .965em;
-  text-decoration: underline 1px rgb(255 255 255 / 20%);
-  text-underline-offset: .24em;
-  transition: color 160ms ease, text-decoration-color 160ms ease;
+  padding-inline: .8em .48em;
+  transition: color 160ms ease;
 }
+
+.hero-release a + a { padding-inline: 0 .8em; }
 
 .hero-release a + a::before {
   content: '';
+  flex: none;
   width: 3px;
   height: 3px;
-  margin-inline-end: .36em;
+  margin-right: .48em;
   border-radius: 50%;
   background: var(--text-dim);
-  opacity: .7;
+  opacity: .65;
 }
 
-.hero-release a:hover,
-.hero-release a:focus-visible {
-  color: #ffce81;
-  text-decoration-color: currentColor;
-}
-
-.hero-release a:focus-visible {
-  outline-color: transparent;
-  text-decoration-thickness: 2px;
+.hero-release a:is(:hover, :focus-visible) {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .22em;
 }
 
 .hero-layout {
@@ -96,7 +103,7 @@
   align-items: center;
   width: min(86%, 81rem);
   margin-inline: auto;
-  padding-bottom: clamp(3.5rem, 5.2vw, 6rem);
+  padding-block: clamp(2.25rem, 3.7vw, 4rem) clamp(3rem, 4.4vw, 5rem);
 }
 
 .hero-copy {
@@ -178,12 +185,30 @@
 }
 .hero-brew[data-state="failed"] .hero-brew-status { color: var(--danger); text-transform: none; }
 
+.hero-display {
+  width: 100%;
+  min-width: 0;
+}
+
+.hero-display .film-actions {
+  position: relative;
+  justify-content: center;
+  /* Account for the transparent space below the monitor stand. */
+  margin-top: -5%;
+  font-size: clamp(.875rem, 1.08vw, .96875rem);
+  letter-spacing: -.01em;
+}
+
+.hero-display .demo-play { scroll-margin-top: 72svh; }
+.hero-display .demo-play svg { width: 1.3em; height: 1.3em; }
+.hero-display .demo-play span { font-size: .93em; }
+.hero-display .demo-play:is(:hover, :target, :focus-visible) { color: #ffce81; }
+
 .hero-stage {
   position: relative;
   container-type: inline-size;
   width: 114%;
   margin-inline: -7%;
-  top: max(-1vw, -.9375rem);
   isolation: isolate;
 }
 
@@ -212,23 +237,20 @@
 }
 
 @media (max-width: 900px) {
-  .hero-release {
-    --release-space: clamp(4.5rem, 12vw, 6rem);
-    padding-block-end: calc(var(--release-space) - 3.5rem);
-  }
+  .hero-release { margin-top: .5rem; }
   .hero-layout {
     display: flex;
     flex-direction: column;
     width: min(91%, 42rem);
     text-align: center;
-    padding-bottom: 1rem;
+    padding-block: clamp(1.25rem, 4vw, 2rem) 1rem;
   }
   .hero-h1 { font-size: clamp(1.875rem, 9.4vw, 4rem); line-height: 1.05; }
   .hero-h1 span { font-size: .93em; margin-top: .035em; }
   .hero-sub { margin: 1.05em auto 0; font-size: 1.0625rem; }
   .hero-brew { margin: .4rem auto 0; font-size: clamp(.75rem, 3.22vw, .92rem); }
   .hero-brew-status { text-align: center; }
-  .hero-stage { top: auto; width: 112%; margin: 1rem -6% 0; }
+  .hero-stage { width: 112%; margin: .75rem -6% 0; }
   .hero-copy .download-actions { margin-top: 1.45rem; }
 }
 @media (max-width: 520px) {

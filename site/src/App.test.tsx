@@ -46,8 +46,13 @@ describe('App navigation', () => {
     expect(container.querySelector('a[href="/download"]')).toBeNull()
     expect(getByRole('link', { name: 'Skip to content' }).getAttribute('href')).toBe('#content')
     expect(getByRole('main').id).toBe('content')
-    const star = within(getByRole('main')).getByRole('link', { name: 'Star on GitHub' })
-    expect(star.getAttribute('href')).toBe('/github?placement=hero')
+    expect(within(header).getByRole('link', { name: 'GitHub' }).getAttribute('href'))
+      .toBe('/github?placement=header')
+    expect(within(getByRole('contentinfo')).getByRole('link', { name: 'View on GitHub' }).getAttribute('href'))
+      .toBe('/github?placement=footer')
+    const heroDownload = within(getByRole('main')).getByRole('link', { name: 'Download for macOS' })
+    expect(within(heroDownload.parentElement!).getByRole('link', { name: 'View on GitHub' }).getAttribute('href'))
+      .toBe('/github?placement=hero')
   })
 
   it('links to the profile walkthrough and lets visitors compare job outcomes', () => {
@@ -61,7 +66,7 @@ describe('App navigation', () => {
     const profiles = getByRole('figure', { name: 'Example display profiles' })
     const job = getByRole('region', { name: 'Keep your Mac awake until the job finishes.' })
     for (const [label, target] of [['Profiles', profiles], ['CLI & AI agents', job]] as const) {
-      const link = within(getByRole('group', { name: 'New in 1.1:' })).getByRole('link', { name: label }) as HTMLAnchorElement
+      const link = within(getByRole('group', { name: 'New in 1.1' })).getByRole('link', { name: label }) as HTMLAnchorElement
       expect(document.getElementById(link.hash.slice(1))?.contains(target)).toBe(true)
     }
 
@@ -74,7 +79,7 @@ describe('App navigation', () => {
     expect(commandLink.closest('p')?.textContent).toContain('ask your AI agent to run the same command')
     expect(within(job).getByRole('link', { name: 'AI agent' }).getAttribute('href'))
       .toBe('/docs/automation/#install-the-agent-skill')
-    const demo = within(job).getByRole('link', { name: /Play film of Keep Awake/ })
+    const demo = within(job).getByRole('link', { name: /Play demo of Keep Awake/ })
     expect(demo.getAttribute('href')).toMatch(/after-hours.*\.mp4$/)
     expect(job.querySelector('video')?.hasAttribute('src')).toBe(false)
     const picture = within(job).getByRole('figure', { name: 'A video render with Candela' })
@@ -150,7 +155,7 @@ describe('App navigation', () => {
     expect(sections).toEqual(destinations)
   })
 
-  it('places release links between navigation and headline and the Homebrew command with the download', () => {
+  it('places release links before the headline and the overview below the monitor', () => {
     vi.stubGlobal('IntersectionObserver', ObserverStub)
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
@@ -165,7 +170,7 @@ describe('App navigation', () => {
     expect(navigation.contains(brand)).toBe(true)
     expect(brand.querySelector('img')?.getAttribute('alt')).toBe('')
     const desktop = getByRole('img', { name: /arranged as a desk of windows/ })
-    const release = within(getByRole('group', { name: 'New in 1.1:' }))
+    const release = within(getByRole('group', { name: 'New in 1.1' }))
     for (const item of [
       release.getByRole('link', { name: 'Profiles' }),
       release.getByRole('link', { name: 'CLI & AI agents' }),
@@ -176,8 +181,17 @@ describe('App navigation', () => {
     }
     const download = within(getByRole('main')).getByRole('link', { name: 'Download for macOS' })
     const brew = getByRole('button', { name: /Copy the Homebrew install command/ })
+    const overview = getByRole('link', { name: 'Watch overview of Candela (1:26)' })
     expect(download.compareDocumentPosition(brew) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(brew.compareDocumentPosition(desktop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(desktop.compareDocumentPosition(overview) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(desktop.closest('figure')?.querySelector('figcaption')?.contains(overview)).toBe(true)
+    expect(overview.id).toBe('overview')
+    expect(overview.getAttribute('href')).toMatch(/candela-overview.*\.mp4$/)
+    expect(overview.getAttribute('data-hevc')).toMatch(/candela-overview-hevc.*\.mp4$/)
+    const video = overview.parentElement!.querySelector('dialog video')!
+    expect(video.getAttribute('preload')).toBe('none')
+    expect(video.hasAttribute('src')).toBe(false)
   })
 
   it('pairs each demonstration with its controls and guide', () => {
@@ -195,10 +209,10 @@ describe('App navigation', () => {
 
     const controls = within(getByRole('region', { name: 'Control your monitor with your Mac’s keys.' }))
     expect(controls.getByRole('link', { name: 'Controls guide' }).getAttribute('href')).toBe('/docs/everyday-controls/')
-    const film = controls.getByRole('link', { name: 'Play film of Keyboard and menu bar controls (0:38)' })
-    expect(film.getAttribute('href')).toMatch(/mac-keys.*\.mp4$/)
+    const demo = controls.getByRole('link', { name: 'Play demo of Keyboard and menu bar controls (0:38)' })
+    expect(demo.getAttribute('href')).toMatch(/mac-keys.*\.mp4$/)
 
-    const sizes = within(getByRole('region', { name: 'HiDPI resolutions macOS leaves out.' }))
+    const sizes = within(getByRole('region', { name: 'Resolutions macOS leaves out.' }))
     expect(sizes.getByRole('link', { name: 'Resolution guide' }).getAttribute('href')).toBe('/docs/resolutions/')
     expect(sizes.getByRole('slider').getAttribute('aria-valuetext')).toBe('Looks like 2560 × 1440')
 
@@ -257,6 +271,7 @@ describe('App navigation', () => {
 
     expect(protection).not.toBeNull()
     const story = within(protection as HTMLElement)
+    expect(story.getByRole('link', { name: 'Play demo 0:50' })).toBeTruthy()
     const player = protection?.querySelector('.oled-scene video')
     expect(player?.getAttribute('preload')).toBe('none')
     expect(protection?.querySelector('.oled-orbit')?.hasAttribute('src')).toBe(false)
