@@ -1,9 +1,4 @@
-/* The feature sections: one design language (near-black stage, hairline
-   rails, a single amber light source) at deliberate volumes. Protection is
-   the loudest room on the page (it keeps the seam and the strongest pool of
-   light, as the flagship differentiator); setup carries a faint glow; the
-   rest are bare hairline frames. Every colour derives from a token with
-   color-mix; nothing bypasses the palette. */
+/* Shared type, colors and spacing for the homepage features. */
 
 .deep {
   --deep-edge: color-mix(in srgb, var(--text) 10%, transparent);
@@ -11,7 +6,6 @@
   --deep-glow-strong: color-mix(in srgb, var(--accent) 18%, transparent);
   --deep-glow-faint: color-mix(in srgb, var(--accent) 9%, transparent);
   --deep-seam: color-mix(in srgb, var(--accent) 45%, transparent);
-  --deep-rail-bright: color-mix(in srgb, var(--text) 45%, transparent);
   --deep-lead-ink: color-mix(in srgb, var(--text) 82%, transparent);
 
   position: relative;
@@ -20,41 +14,6 @@
      protection still tracks the viewport. */
   overflow: clip;
   padding-inline: 1.5rem;
-}
-
-/* Station marker: the rail arrives out of the dark above and lands on this
-   station's dot. The same loop the glance band draws, continued down the
-   page; on narrow screens this is also what resolves the band's rail, which
-   fades out at its bottom edge and re-emerges here. */
-.deep-station {
-  position: relative;
-  height: clamp(2.5rem, 5.5vh, 3.5rem);
-  margin-bottom: 1.25rem;
-}
-
-/* The dot is 7px in border-box, so its centre sits at 3.5px; the 1px line
-   spans 3px to 4px to share that centre. The centred variant repeats the
-   same arithmetic around 50%. */
-.deep-station::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  top: 0;
-  bottom: 12px;
-  width: 1px;
-  background: linear-gradient(to top, var(--deep-rail-bright), transparent);
-}
-
-.deep-station::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  border: 1px solid var(--deep-rail-bright);
-  background: var(--bg);
 }
 
 .deep-h2 {
@@ -66,86 +25,6 @@
   line-height: 1.06;
   text-wrap: balance;
   max-width: 24ch;
-}
-
-.deep-lead {
-  margin-top: 1.25rem;
-  max-width: 42rem;
-  font-size: calc(var(--fs-body) * 1.16);
-  line-height: 1.6;
-  color: var(--deep-lead-ink);
-  text-wrap: pretty;
-}
-
-.deep-head-center {
-  text-align: center;
-}
-
-.deep-head-center .deep-h2,
-.deep-head-center .deep-lead {
-  margin-inline: auto;
-}
-
-.deep-head-center .deep-station::before {
-  left: calc(50% - 0.5px);
-}
-
-.deep-head-center .deep-station::after {
-  left: calc(50% - 3.5px);
-}
-
-.proof-list {
-  align-self: start;
-}
-
-.proof-item {
-  padding-block: 1.1rem;
-  border-top: 1px solid var(--deep-edge);
-}
-
-.proof-title {
-  font-size: var(--fs-body);
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--deep-lead-ink);
-  text-wrap: pretty;
-}
-
-.proof-body {
-  margin-top: 0.45rem;
-  max-width: 36rem;
-  font-size: calc(var(--fs-body) * 0.94);
-  line-height: 1.55;
-  color: var(--text-dim);
-  text-wrap: pretty;
-}
-
-/* ---- Controls: the first feature, at full volume ---- */
-
-.controls {
-  padding-block: clamp(5rem, 11vh, 7rem) clamp(3.25rem, 7vh, 4.5rem);
-}
-
-.controls-inner {
-  max-width: 72rem;
-  margin: 0 auto;
-}
-
-.controls-stage {
-  margin-top: clamp(2.25rem, 5vh, 3.25rem);
-}
-
-/* The walkthrough at full content width: hairline and a soft dark shadow,
-   no amber (the glow belongs to the flagship rooms). */
-.controls-flow {
-  width: 100%;
-  border-radius: calc(var(--radius) + 4px);
-  border: 1px solid var(--deep-edge);
-  background: var(--surface);
-  box-shadow:
-    inset 0 1px 0 var(--deep-sheen),
-    0 20px 60px -12px color-mix(in srgb, var(--bg) 88%, transparent),
-    0 6px 20px color-mix(in srgb, var(--bg) 60%, transparent);
 }
 
 .demo-options {
@@ -175,218 +54,73 @@
   color: var(--accent);
 }
 
-.profiles {
-  display: grid;
-  grid-template-columns: 1.23fr 0.77fr;
+.film-actions {
+  display: flex;
   align-items: center;
-  gap: clamp(2rem, 6vw, 5rem);
-  margin-top: clamp(3rem, 8vh, 6rem);
-  padding-top: 1rem;
+  flex-wrap: wrap;
+  gap: 0 clamp(1.1rem, 2vw, 1.7rem);
+  margin-top: 1rem;
+  font-size: clamp(.9375rem, 1.35vw, 1.0625rem);
 }
-
-.profiles .deep-h2 {
-  font-size: calc(var(--fs-h2) * 0.9);
-}
-
-.profiles p {
+.film-actions > a, .film-actions .demo-play {
+  margin-top: 0;
+  font-size: inherit;
+  display: inline-flex;
+  align-items: center;
   color: var(--text-dim);
-  margin-block: 1rem;
-  text-wrap: pretty;
+  gap: .35em;
+  min-height: 44px;
+  transition: color 160ms ease;
 }
-
-.profiles a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-decoration-color: var(--deep-seam);
-  text-underline-offset: 0.28em;
-}
-
-.profiles a:hover {
+.film-actions .demo-play {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: inherit;
   color: var(--text);
+  font-weight: 550;
+  gap: .5rem;
+}
+.film-actions .demo-play span {
+  border: 0;
+  padding: 0;
+  font-size: inherit;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.film-actions > a:hover, .film-actions .demo-play:hover { color: var(--accent); }
+
+@media (max-width: 820px) {
+  .film-actions { justify-content: center; }
+}
+@media (max-width: 420px) {
+  .film-actions { font-size: .875rem; gap: 0 .9rem; }
 }
 
-.profile-preview .media-shell {
+.recording-preview .media-shell {
   border-radius: var(--radius);
   overflow: hidden;
   border: 1px solid var(--deep-edge);
 }
 
-.profile-links {
+.recording-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
-  font-size: calc(var(--fs-body) * 0.91);
+  gap: 0 1.25rem;
 }
-
-/* ---- Sizes: the one section told typographically ---- */
-
-.sizes {
-  padding-block: clamp(3.25rem, 7vh, 4.5rem);
+.recording-preview {
+  grid-area: 1 / 1;
+  min-width: 0;
+  width: min(100%, 40rem);
 }
-
-.sizes-inner {
-  max-width: 72rem;
-  margin: 0 auto;
-}
-
-.sizes-stage {
-  margin-top: clamp(2.25rem, 5vh, 3.25rem);
-}
-
-/* The measurement is now one open composition: one takeaway on the left,
-   the five omitted sizes drawn as a descending scale on the right. The full
-   16-row probe remains the source data, but no longer competes with the point. */
-.sizes-reveal {
-  display: grid;
-  grid-template-columns: minmax(10rem, 0.58fr) minmax(0, 1.42fr);
-  gap: clamp(3rem, 8vw, 7rem);
-  align-items: center;
-  padding-block: clamp(2rem, 5vh, 3rem);
-  border-block: 1px solid var(--deep-edge);
-}
-
-.sizes-summary-count {
-  display: block;
-  font-size: clamp(5.5rem, 11vw, 8.5rem);
-  font-weight: 620;
-  letter-spacing: -0.04em;
-  line-height: 0.78;
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
-}
-
-.sizes-summary-label {
-  margin-top: 1.15rem;
-  max-width: 13rem;
-  font-size: calc(var(--fs-body) * 1.08);
-  font-weight: 650;
-  line-height: 1.35;
-  color: var(--text);
-}
-
-.sizes-summary-stat {
-  margin-top: 1.2rem;
-  max-width: 15rem;
-  font-size: var(--fs-small);
-  line-height: 1.55;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.sizes-scale {
-  display: grid;
-  gap: 1.15rem;
-}
-
-.sizes-hidden-list {
-  display: grid;
-  gap: 1.2rem;
-}
-
-.sizes-hidden-item {
-  display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: 1.25rem;
-  align-items: center;
-  min-height: 1.75rem;
-}
-
-.sizes-hidden-size {
-  font-size: calc(var(--fs-body) * 0.96);
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--deep-lead-ink);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.sizes-hidden-rule {
-  position: relative;
-  display: block;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    color-mix(in srgb, var(--accent) 38%, transparent),
-    var(--accent)
-  );
-}
-
-.sizes-hidden-rule::after {
-  content: '';
-  position: absolute;
-  right: -2px;
-  top: -2px;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 9px 1px var(--deep-pulse);
-}
-
-.sizes-scale-foot {
-  font-size: 0.75rem;
-  line-height: 1.5;
-  color: var(--text-dim);
-}
-
-.sizes-caption {
-  margin-top: 0.8rem;
-  max-width: 34rem;
-  font-size: var(--fs-small);
-  line-height: 1.55;
-  color: var(--text-dim);
-  text-wrap: pretty;
-}
-
-.sizes-proof-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(2.5rem, 7vw, 6rem);
-  margin-top: clamp(2rem, 4.5vh, 3rem);
-}
-
-/* ---- Setup: the walkthrough, one register down from protection ---- */
-
-.setup {
-  padding-block: clamp(3.25rem, 7vh, 4.5rem);
-}
-
-.setup-inner {
-  max-width: 72rem;
-  margin: 0 auto;
-}
-
-.setup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
-  gap: clamp(2.5rem, 6vw, 5rem);
-  align-items: start;
-  margin-top: clamp(2.25rem, 5vh, 3.25rem);
-}
-
-.setup-frame {
-  position: relative;
-  width: 100%;
-  border-radius: var(--radius);
-  border: 1px solid var(--deep-edge);
-  background: var(--surface);
-  /* A register down from protection: the faint mix, a tighter halo. Same
-     construction for the same reason: a shadow stays with its frame. */
-  box-shadow:
-    inset 0 1px 0 var(--deep-sheen),
-    0 16px 50px color-mix(in srgb, var(--bg) 75%, transparent),
-    0 0 80px 2px var(--deep-glow-faint);
+@media (max-width: 820px) {
+  .recording-links { justify-content: center; }
 }
 
 /* ---- Protection: the flagship, the loudest room on the page ---- */
 
 .protection {
   padding-block: clamp(4rem, 9vh, 6rem);
-}
-
-.protection .deep-head {
-  max-width: 72rem;
-  margin: 0 auto;
 }
 
 /* The record movement's own quiet heading: the section's old headline, kept
@@ -480,158 +214,16 @@
     0 0 80px 2px var(--deep-glow-faint);
 }
 
-/* ---- Checkup: evidence, no glow ---- */
-
-.checkup {
-  padding-block: clamp(3.25rem, 7vh, 4.5rem);
-}
-
-.checkup-inner {
-  max-width: 72rem;
-  margin: 0 auto;
-}
-
-.checkup-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
-  gap: clamp(2.5rem, 6vw, 5rem);
-  align-items: start;
-  margin-top: clamp(2.25rem, 5vh, 3.25rem);
-}
-
-/* The report is the thing you keep, so it is the section's whole visual. */
-.checkup-report {
-  width: 100%;
-  border-radius: var(--radius);
-  border: 1px solid var(--deep-edge);
-  background: var(--surface);
-  box-shadow:
-    inset 0 1px 0 var(--deep-sheen),
-    0 12px 40px color-mix(in srgb, var(--bg) 70%, transparent);
-}
-
-/* ---- And more: the toolbox ledger ---- */
-
-.more {
-  padding-block: clamp(3rem, 6vh, 4rem) clamp(3.5rem, 8vh, 5rem);
-}
-
-.more-inner {
-  max-width: 60rem;
-  margin: 0 auto;
-}
-
-.more-list {
-  margin-top: clamp(2rem, 4.5vh, 2.75rem);
-}
-
-/* The same ledger shape the trust section uses: title left, what backs it
-   right, a hairline between every pair. Features that earn a line each. */
-.more-item {
-  display: grid;
-  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
-  gap: 0.6rem 2.75rem;
-  padding-block: 1.35rem;
-  border-top: 1px solid var(--deep-edge);
-}
-
-.more-title {
-  font-size: var(--fs-body);
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--deep-lead-ink);
-  text-wrap: pretty;
-}
-
-.more-body {
-  font-size: calc(var(--fs-body) * 0.94);
-  line-height: 1.65;
-  color: var(--text-dim);
-  text-wrap: pretty;
-}
-
 @media (max-width: 900px) {
-  .setup-grid,
-  .protection-grid,
-  .checkup-grid {
+  .protection-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.5rem;
-  }
-
-  .profiles {
-    grid-template-columns: minmax(0, 1fr);
-    max-width: 38rem;
-    margin-inline: auto;
-  }
-
-  .profile-preview {
-    order: 1;
-  }
-
-  .more-item {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.5rem;
-  }
-}
-
-@media (max-width: 700px) {
-  .sizes-reveal {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2.25rem;
-  }
-
-  .sizes-summary {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    column-gap: 1.25rem;
-    align-items: end;
-  }
-
-  .sizes-summary-count {
-    grid-row: span 2;
-  }
-
-  .sizes-summary-label {
-    margin-top: 0;
-  }
-
-  .sizes-summary-stat {
-    margin-top: 0.4rem;
-    max-width: 18rem;
-  }
-
-  .sizes-proof-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
   }
 }
 
 @media (max-width: 560px) {
-  .controls {
-    padding-block: clamp(3.5rem, 9vh, 5rem) clamp(3rem, 7vh, 4rem);
-  }
-
-  .sizes,
-  .setup,
-  .checkup {
-    padding-block: clamp(3rem, 7vh, 4rem);
-  }
-
   .protection {
     padding-block: clamp(3.5rem, 9vh, 5rem);
-  }
-
-  .more {
-    padding-block: clamp(2.5rem, 6vh, 3.5rem) clamp(3rem, 7vh, 4rem);
-  }
-
-  .deep-station {
-    height: clamp(2.25rem, 5vh, 3rem);
-  }
-
-  .sizes-hidden-item {
-    grid-template-columns: 7rem minmax(0, 1fr);
-    gap: 0.85rem;
   }
 
   .protection-stage {

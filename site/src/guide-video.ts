@@ -1,6 +1,11 @@
 // Guide HTML is prerendered; attach media behavior without hydrating React.
 export function startGuideVideos(root: ParentNode = document) {
-  const videos = [...root.querySelectorAll<HTMLVideoElement>('.guide-video')]
+  return observeVideos([...root.querySelectorAll<HTMLVideoElement>('.guide-video')])
+}
+
+// Shared with the inline setup walkthrough. Wait until enough of the frame
+// is visible before starting, and preserve a visitor's pause across scrolls.
+export function observeVideos(videos: HTMLVideoElement[], threshold = 0.25) {
   if (!videos.length || !('IntersectionObserver' in window)) return () => {}
 
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -20,7 +25,7 @@ export function startGuideVideos(root: ParentNode = document) {
     const state = states.get(video)!
     if (!state.visible || document.hidden) {
       pause(video)
-    } else if (!reducedMotion.matches && !state.userPaused && video.paused) {
+    } else if (!reducedMotion.matches && !state.userPaused && video.paused && !video.ended) {
       // Autoplay can still be blocked by a browser preference. Native controls
       // remain available, and an interrupted play request is harmless.
       void video.play().catch(() => {})
@@ -44,10 +49,10 @@ export function startGuideVideos(root: ParentNode = document) {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const video = entry.target as HTMLVideoElement
-      states.get(video)!.visible = entry.isIntersecting && entry.intersectionRatio >= 0.25
+      states.get(video)!.visible = entry.isIntersecting && entry.intersectionRatio >= threshold
       update(video)
     }
-  }, { threshold: [0, 0.25] })
+  }, { threshold: [0, threshold] })
 
   for (const video of videos) {
     video.muted = true
@@ -65,7 +70,7 @@ export function startGuideVideos(root: ParentNode = document) {
     for (const video of videos) {
       video.removeEventListener('pause', onPause)
       video.removeEventListener('play', onPlay)
-      video.pause()
+      if (!video.paused) video.pause()
     }
   }
 }

@@ -104,3 +104,14 @@ it('leaves native controls usable when a browser refuses autoplay', async () => 
   await video.play()
   expect(video.paused).toBe(false)
 })
+
+it('keeps the final setup frame on scroll and visibility changes until replay', () => {
+  const { video, play, visible } = setup()
+  video.loop = false
+  visible(true)
+  Object.defineProperty(video, 'ended', { value: true })
+  visible(false)
+  visible(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  expect(play).toHaveBeenCalledTimes(1)
+})

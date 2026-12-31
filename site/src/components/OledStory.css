@@ -1,0 +1,156 @@
+/* Keep the illustration in the page, with space around the glass. */
+.deep.protection {
+  padding-block: clamp(1.75rem, 3.2vw, 3.25rem);
+  scroll-margin-top: clamp(0rem, (100svh - 43rem) / 2, 9rem);
+}
+.oled-composition:not([hidden]) {
+  width: min(84vw, 73rem);
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 41fr) minmax(0, 59fr);
+  gap: clamp(1rem, 2vw, 1.75rem);
+  align-items: center;
+}
+.oled-description { position: relative; z-index: 1; }
+.oled-description h2 {
+  font-size: clamp(2rem, 3.84vw, 3.375rem);
+  letter-spacing: -0.036em;
+  font-weight: 600;
+  line-height: 1.08;
+  font-stretch: 100%;
+}
+.oled-description h2 span {
+  display: block;
+  color: color-mix(in srgb, var(--accent) 74%, var(--text));
+}
+.oled-captions {
+  display: grid;
+  margin-top: 1.1rem;
+  max-width: 26rem;
+}
+.oled-captions p {
+  grid-area: 1 / 1;
+  font-size: clamp(1rem, 1.55vw, 1.25rem);
+  line-height: 1.52;
+  color: var(--text-dim);
+  text-wrap: pretty;
+}
+.oled-captions [aria-hidden=true] { visibility: hidden; }
+.oled-actions {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap: 0 1.7rem;
+  margin-top: 1rem;
+  font-size: clamp(.9375rem, 1.35vw, 1.0625rem);
+}
+.oled-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  gap: .35em;
+  color: var(--text-dim);
+  transition: color 160ms ease;
+}
+.oled-actions .oled-play {color:var(--text);font-weight:550;gap:.5rem;}
+.oled-play svg { color:var(--accent); width:1.4em; height:1.4em; }
+.oled-play span { color:var(--text-dim);font-weight:400;font-variant-numeric:tabular-nums; }
+.oled-actions a:hover {color:var(--accent)}
+.oled-figure {
+  /* The scene includes empty studio space on both sides of the monitor. */
+  --overhang: 14%;
+  --stage: calc(100% + 2 * var(--overhang));
+  min-width: 0;
+  display: flow-root;
+}
+.oled-scene {
+  position: relative;
+  aspect-ratio: 16/9;
+  isolation: isolate;
+  width: var(--stage);
+  margin-inline: calc(-1 * var(--overhang));
+  /* Restrict the fade to the empty studio floor and backdrop. */
+  mask-image: linear-gradient(to right, transparent, black 6%, black 94%, transparent),
+              linear-gradient(to bottom, transparent, black 6%, black 94%, transparent);
+  mask-composite: intersect;
+}
+.oled-scene :is(img, video, canvas) {
+  position: absolute;
+  inset: 0;
+  width:100%;
+  height:100%;
+}
+.oled-scene img[data-covered], .oled-scene canvas, .oled-scene video {opacity:0}
+.oled-scene canvas {
+  pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, black 10%, black 90%, transparent),
+              linear-gradient(to bottom, transparent, black 8%, black 92%, transparent);
+  mask-composite: intersect;
+}
+.oled-scene video[data-visible] {opacity:1}
+.oled-figure .scene-picker { margin-top: clamp(-1.6rem, -1.5vw, -.5rem); }
+.oled-film {
+  position:relative;
+  max-width:min(54rem, 132vh);
+  margin-inline:auto;
+}
+.oled-film video {
+  width:100%;
+  aspect-ratio:16/9;
+  border-radius:var(--radius);
+}
+.oled-film button {
+  display:grid;
+  place-items:center;
+  position:absolute;
+  top:.75rem;
+  right:.75rem;
+  width:2.25rem;
+  height:2.25rem;
+  border:1px solid var(--deep-edge);
+  background:color-mix(in srgb,var(--bg) 70%,transparent);
+  border-radius:50%;
+  cursor:pointer;
+}
+.oled-film button:hover {color:var(--accent)}
+@media(max-width:970px) {
+  .oled-composition:not([hidden]) {width: 100%; gap:1rem; grid-template-columns:minmax(0,42fr) minmax(0,58fr)}
+  .oled-figure {--overhang: 6%}
+  .oled-figure .scene-picker { margin-top: 0; }
+  .oled-description h2 {font-size:clamp(1.95rem, 4.15vw, 2.45rem);}
+  .oled-actions {gap:0 1rem;font-size:.9rem;}
+}
+@media(max-width:760px) {
+  section.deep.protection {scroll-margin-top: .5rem;}
+  .oled-composition:not([hidden]) {max-width:37rem;display:flex;flex-direction:column;gap:0}
+  .oled-description {text-align:center;}
+  .oled-description h2 {font-size:clamp(1.925rem, 9.25vw, 2.7rem);}
+  .oled-captions {margin: .95rem auto 0; max-width:26rem}
+  .oled-captions p {font-size:clamp(1rem, 4.3vw, 1.125rem);}
+  .oled-actions {justify-content:center; margin-top:.5rem;gap:0 1.4rem;font-size:.975rem;}
+  .oled-figure {width:100%; --overhang: 14%; margin-top:.25rem;}
+  .oled-captions p {text-wrap:balance;}
+}
+@media(max-width:450px) {
+  .oled-figure .scene-picker { margin-inline: -.875rem; }
+  .oled-figure { position: relative; }
+  .oled-figure .oled-motion { position: absolute; left: .875rem; bottom: calc(100% + .3rem); }
+}
+@media(max-width:430px){
+  .oled-actions{gap:0 1rem;font-size:clamp(.84rem,3.96vw,.98rem)}
+}
+
+/* History ends on actual macOS windows, with no monitor. Keep the type
+   readable by moving the whole recording together, very slightly. */
+.oled-scene .oled-orbit[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .oled-scene video[data-floating] {
+    animation: oled-history-drift 12s ease-in-out infinite;
+  }
+  .oled-scene video[data-floating=paused] { animation-play-state: paused; }
+  @keyframes oled-history-drift {
+    0%, 50%, 100% { transform: perspective(1600px) translateX(0) rotateY(0deg); }
+    25% { transform: perspective(1600px) translateX(.62%) rotateY(2.25deg); }
+    75% { transform: perspective(1600px) translateX(-.62%) rotateY(-2.25deg); }
+  }
+}

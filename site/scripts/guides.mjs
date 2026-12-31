@@ -167,7 +167,7 @@ export function guideAgentMarkdown(guide, guides = []) {
   const section = guide.section ?? 'guides'
   const label = section === 'research' ? 'research' : 'guides'
   // Same links as the page's More guides block, so an agent reader can move between guides.
-  const more = [`- [${section === 'research' ? 'All research' : 'All the guides'}](/${section}/)`, ...guides
+  const more = [`- [${section === 'research' ? 'Research in Guides' : 'All the guides'}](/guides/${section === 'research' ? '#research' : ''})`, ...guides
     .filter((entry) => entry.slug !== guide.slug && (entry.section ?? 'guides') === section)
     .map((entry) => `- [${entry.title}](${entry.path})`)]
   // Site-relative image paths become absolute: the twin is read away from the site.
@@ -187,7 +187,7 @@ export function llmsText(guides, { lead }) {
       lines.push(`- [${guide.title}](${siteUrl}${guide.path}): ${guide.description}`)
     }
   }
-  lines.push('', '## Site', '', `- [Home](${siteUrl}/): the landing page`, `- [Research](${siteUrl}/research/): display engineering investigations`, `- [Guides](${siteUrl}/guides/): practical display guides`, `- [Privacy](${siteUrl}/privacy/): the website analytics disclosure`, `- [Terms](${siteUrl}/terms/): website terms`)
+  lines.push('', '## Site', '', `- [Home](${siteUrl}/): the landing page`, `- [Guides](${siteUrl}/guides/): practical display guides and research`, `- [Privacy](${siteUrl}/privacy/): the website analytics disclosure`, `- [Terms](${siteUrl}/terms/): website terms`)
   return `${lines.join('\n')}\n`
 }
 
@@ -199,7 +199,10 @@ export function guidesIndexMarkdown(guides, { title, description, heading, lead 
     `description: ${yamlScalar(description)}`,
     `image: ${siteUrl}/social-card.png`,
   ]
-  const entries = guides.map((guide) => `- [${guide.title}](${guide.path})\n  ${guide.description}`)
-  const list = entries.length > 0 ? `\n${entries.join('\n')}\n` : ''
-  return `---\n${frontmatter.join('\n')}\n---\n\n# ${heading}\n\n${lead.trim()}\n${list}`
+  const entry = (guide) => `- [${guide.title}](${guide.path})\n  ${guide.description}`
+  const entries = guides.filter((guide) => guide.section !== 'research').map(entry)
+  const research = guides.filter((guide) => guide.section === 'research').map(entry)
+  const list = entries.length ? `\n${entries.join('\n')}\n` : ''
+  const appendix = research.length ? `\n## Research\n\n${research.join('\n')}\n` : ''
+  return `---\n${frontmatter.join('\n')}\n---\n\n# ${heading}\n\n${lead.trim()}\n${list}${appendix}`
 }

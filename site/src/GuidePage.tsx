@@ -1,8 +1,9 @@
 import { DemoPlayer } from './components/DemoPlayer'
 import { keepAwakeDemo } from './content/assets'
+import { DownloadActions } from './components/DownloadActions'
 import { Header } from './components/Header'
 import { Footer } from './components/Footer'
-import { guides as guideCopy, research as researchCopy, githubStarLabel, hero, navigation } from './content/copy'
+import { guides as guideCopy, research as researchCopy, hero, navigation } from './content/copy'
 import { formatGuideDate, type Guide } from './guides'
 import candelaMark from './assets/candela-c.svg'
 import './components/Guide.css'
@@ -21,7 +22,7 @@ export function GuidePage({ guide, guides }: { guide: Guide; guides: Guide[] }) 
         <article className={`guide-article${isResearch ? ' guide-research' : ''}`}>
           <header className="guide-intro">
             <p className="guide-kicker">
-              <a href={isResearch ? '/research/' : '/guides/'}>{copy.h1}</a>
+              <a href={isResearch ? '/guides/#research' : '/guides/'}>{copy.h1}</a>
             </p>
             <h1>{guide.title}</h1>
             <p className="guide-meta">
@@ -55,10 +56,8 @@ export function GuidePage({ guide, guides }: { guide: Guide; guides: Guide[] }) 
                 <img src={candelaMark} alt="" width="26" height="27" />
                 <span>{navigation.brand}</span>
               </p>
-              {/* The landing hero's line, so this card and the social card match; the full stop is the accent wick. */}
               <h2 id="guide-try-title">
-                {hero.h1.replace(/\.$/, '')}
-                <span className="guide-try-wick">.</span>
+                {hero.headline[0]} <span>{hero.headline[1]}</span>
               </h2>
               <ul className="guide-try-pillars" role="list">
                 {copy.tryPillars.map((pillar) => (
@@ -66,12 +65,7 @@ export function GuidePage({ guide, guides }: { guide: Guide; guides: Guide[] }) 
                 ))}
               </ul>
               <div className="guide-try-actions">
-                <a className="guide-try-primary" href="/download?placement=guide">
-                  {hero.ctaPrimary}
-                </a>
-                <a className="guide-try-secondary" href="/github?placement=guide">
-                  {githubStarLabel}
-                </a>
+                <DownloadActions placement="guide" />
                 <span className="guide-try-foss">{hero.foss}</span>
               </div>
             </section>

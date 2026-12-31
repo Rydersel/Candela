@@ -2,9 +2,11 @@ import { useEffect } from 'react'
 import { Hero } from './components/Hero'
 import { Header } from './components/Header'
 import { GlanceBand } from './components/GlanceBand'
+import { SectionProfiles } from './components/SectionProfiles'
 import { SectionControls } from './components/SectionControls'
 import { SectionAutomation } from './components/SectionAutomation'
 import { SectionSizes } from './components/SectionSizes'
+import { SectionLayouts } from './components/SectionLayouts'
 import { SectionSetup } from './components/SectionSetup'
 import { SectionProtection } from './components/SectionProtection'
 import { SectionCheckup } from './components/SectionCheckup'
@@ -47,18 +49,20 @@ function LandingPage() {
 
   return (
     <>
-      <Header />
+      <Header sticky />
       <main id="content">
         <Hero />
         <GlanceBand />
         <SectionProtection />
         <SectionControls />
+        <SectionSetup />
         <SectionAutomation />
         <SectionSizes />
         <SectionCheckup />
-        <SectionSetup />
-        <SectionMore />
+        <SectionLayouts />
+        <SectionProfiles />
         <Trust />
+        <SectionMore />
         <Faq />
       </main>
       {/* Outside main: a footer nested in main is not a contentinfo landmark. */}
@@ -73,10 +77,7 @@ export default function App({ pathname = '/', guides = [] }: { pathname?: string
   const path = pathname.replace(/\/+$/, '')
   if (path === '/privacy') return <PrivacyPage />
   if (path === '/terms') return <TermsPage />
-  if (path === '/guides' || path === '/research') {
-    const section = path === '/research' ? 'research' : 'guides'
-    return <GuidesIndexPage section={section} guides={guides.filter((entry) => (entry.section ?? 'guides') === section)} />
-  }
+  if (path === '/guides') return <GuidesIndexPage guides={guides} />
   const guide = guides.find((entry) => entry.path.replace(/\/+$/, '') === path)
   if (guide) return <GuidePage guide={guide} guides={guides} />
   return <LandingPage />

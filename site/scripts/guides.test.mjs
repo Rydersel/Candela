@@ -291,7 +291,10 @@ test('research metadata selects the canonical route and its Markdown section', a
     assert.equal(article.author, 'Ryder Selikow')
     const markdown = guideAgentMarkdown(article)
     assert.match(markdown, /author: Ryder Selikow/)
-    assert.match(markdown, /All research.*\/research\//)
+    assert.match(markdown, /Research in Guides.*\/guides\/#research/)
+    const index = guidesIndexMarkdown([article, ...indexGuides], indexOptions)
+    assert.match(index, /Second guide[\s\S]*## Research[\s\S]*\/research\/investigation\//)
+    assert.equal(index.split(article.path).length, 2)
     assert.match(llmsText([article], { lead: 'Displays' }), /## Research[\s\S]*\/research\/investigation\//)
     assert.throws(() => parseFrontmatter(source.replace('order: 10', 'section: unknown')), /section/)
   } finally { await rm(dir, { recursive: true, force: true }) }

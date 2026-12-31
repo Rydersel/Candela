@@ -26,6 +26,8 @@
   backdrop-filter: blur(18px) saturate(1.08);
 }
 
+.site-header-sticky { position: sticky; }
+
 .site-nav {
   display: flex;
   align-items: center;
@@ -39,6 +41,7 @@
 
 .site-brand {
   display: inline-flex;
+  gap: 0.45rem;
   align-items: center;
   min-height: 2.75rem;
   border-radius: calc(var(--radius) * 0.75);
@@ -104,19 +107,28 @@
 @media (max-width: 740px) {
   .site-nav {
     padding-inline: 1rem;
+    gap: .5rem;
   }
 
   .site-nav-link {
     display: none;
+    padding-inline: .5rem;
   }
 
-  .site-nav-link.nav-docs {
+  .site-nav-link.nav-docs,
+  .site-nav-link.nav-guides {
     display: inline-flex;
   }
 
   .site-nav-download {
     margin-left: 0;
   }
+}
+
+@media (max-width: 360px) {
+  .site-nav { padding-inline: .75rem; }
+  .site-nav-download { padding-inline: .65rem; }
+  .site-nav-link { padding-inline: .35rem; }
 }
 
 @media (prefers-reduced-transparency: reduce) {

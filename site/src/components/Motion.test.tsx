@@ -46,7 +46,7 @@ describe('Landing-page motion hierarchy', () => {
     expect(window.getComputedStyle(copy).animation).toContain('hero-copy-fade')
 
     for (const child of copy.querySelectorAll<HTMLElement>(
-      '.hero-mark, .hero-h1, .hero-sub, .hero-actions, .hero-brew, .hero-foss',
+      '.hero-h1, .hero-sub, .hero-copy .download-actions',
     )) {
       expect(window.getComputedStyle(child).animation).toBe('')
     }

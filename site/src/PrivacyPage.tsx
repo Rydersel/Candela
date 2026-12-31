@@ -54,7 +54,7 @@ export function PrivacyPage() {
             </form>
           </section>
 
-          <section className="privacy-section">
+          <section className="privacy-section" id="app">
             <h2>What the app does</h2>
             <p>{privacy.app}</p>
           </section>

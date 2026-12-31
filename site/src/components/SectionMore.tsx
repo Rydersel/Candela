@@ -1,23 +1,23 @@
+import { FeatureIcon } from './FeatureIcon'
 import { more } from '../content/copy'
 import './DeepSections.css'
+import './Toolbox.css'
 
-// The toolbox: shipped features that earn a line each rather than a section
-// each, set as a ledger with hairlines, the same shape the trust section
-// uses.
 export function SectionMore() {
   return (
-    <section id="more" className="deep more">
+    <section id="more" className="deep more" aria-labelledby="more-heading">
       <div className="more-inner">
-        <div className="deep-head">
-          <div className="deep-station" />
-          <h2 className="deep-h2">{more.h2}</h2>
-        </div>
-        {/* role restated for the same reason the trust ledger restates it. */}
+        <h2 id="more-heading" className="deep-h2">{more.heading} <span>{more.accent}</span></h2>
         <ul className="more-list" role="list">
-          {more.items.map((item) => (
-            <li className="more-item" key={item.title}>
-              <h3 className="more-title">{item.title}</h3>
-              <p className="more-body">{item.body}</p>
+          {more.items.map(item => (
+            <li key={item.id}>
+              <FeatureIcon name={item.id} />
+              <div>
+                <h3>{item.title}</h3>
+                <p>{'href' in item
+                  ? <a href={item.href}>{item.body} <span aria-hidden="true">↗</span></a>
+                  : item.body}</p>
+              </div>
             </li>
           ))}
         </ul>

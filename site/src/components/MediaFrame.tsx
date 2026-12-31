@@ -171,7 +171,7 @@ export function MediaFrame({ asset, className }: { asset: Asset; className?: str
       >
         {asset.srcHevc && (
           <>
-            <source src={asset.srcHevc} type='video/mp4; codecs="hvc1"' />
+            <source src={asset.srcHevc} type='video/mp4; codecs="hvc1.2.4.L120.90"' />
             <source
               src={asset.src}
               type={asset.src.endsWith('.webm') ? 'video/webm' : 'video/mp4'}

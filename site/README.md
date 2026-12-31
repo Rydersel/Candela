@@ -120,13 +120,14 @@ The report command requires a separate read-only token in
 
 Articles share the prerender pipeline with guides. Set `section: research` and
 `author` in frontmatter to publish under `/research/` with a visible byline.
-The build generates the Research index, article HTML and Markdown, canonical
-and social metadata, Article/Breadcrumb structured data, sitemap and `llms.txt`.
+The build lists research after the tutorials at `/guides/#research` and generates
+article HTML and Markdown, canonical and social metadata, Article/Breadcrumb
+structured data, sitemap and `llms.txt`.
 Keep `/research/*` in `public/_routes.json` so Pages runs Markdown content
 negotiation in production. The former OLED guide URL redirects permanently to
 `/research/reverse-engineered-oled-monitor/`.
 
-After deployment, verify both research URLs return HTML and respond to
-`Accept: text/markdown`, the new article is in the sitemap, and the old URL
-returns a 301. Deploy from a clean checkout of merged `main`, from this `site/`
+After deployment, verify that Guides and the article serve HTML and Markdown,
+the article is in the sitemap, and the old listing and guide URLs redirect.
+Deploy from a clean checkout of merged `main`, from this `site/`
 directory, with `npx wrangler pages deploy dist --project-name candela-site --branch main`.

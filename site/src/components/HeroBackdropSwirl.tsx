@@ -20,7 +20,8 @@ const PARAMS = {
   swirl: 0.5,
   swirlIterations: 16,
   softness: 0.47,
-  offset: -299,
+  // Start where the amber band is already passing behind the display.
+  offset: 24,
   shapeScale: 0.45,
   // On the canvas, not the wrapper: the wrapper's entrance animation ends at
   // opacity 1 and fill-mode both holds it there, so a wrapper opacity never

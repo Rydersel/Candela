@@ -125,17 +125,10 @@ export function termsMetadata(html) {
 }
 
 const guidesIndexTitle = 'Guides | Candela'
-const guidesIndexDescription = 'Guides to looking after Mac displays, checking for defects, adjusting brightness and letting screens sleep during overnight jobs.'
+const guidesIndexDescription = 'Practical Mac display guides and research on OLED protection, monitor defects, brightness and overnight jobs.'
 
 export function guidesIndexMetadata(html) {
   return pageMetadata(html, { title: guidesIndexTitle, description: guidesIndexDescription, path: '/guides/' })
-}
-
-const researchIndexTitle = 'Research | Candela'
-const researchIndexDescription = 'Investigations into display engineering, with source code, measurements and evidence you can inspect.'
-
-export function researchIndexMetadata(html) {
-  return pageMetadata(html, { title: researchIndexTitle, description: researchIndexDescription, path: '/research/' })
 }
 
 export function breadcrumbJsonLd(guide) {
@@ -144,7 +137,7 @@ export function breadcrumbJsonLd(guide) {
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Candela', item: canonicalUrl },
-      { '@type': 'ListItem', position: 2, name: guide.section === 'research' ? 'Research' : 'Guides', item: `${siteUrl}/${guide.section ?? 'guides'}/` },
+      { '@type': 'ListItem', position: 2, name: guide.section === 'research' ? 'Research' : 'Guides', item: `${siteUrl}/guides/${guide.section === 'research' ? '#research' : ''}` },
       { '@type': 'ListItem', position: 3, name: guide.title, item: `${siteUrl}${guide.path}` },
     ],
   }
@@ -284,7 +277,7 @@ export function validateSeoOutput({ html, robots, sitemap, pages = [] }) {
 export async function prerender({ siteRoot = new URL('../', import.meta.url) } = {}) {
   const dist = new URL('dist/', siteRoot)
   const server = new URL('dist-ssr/entry-server.js', siteRoot)
-  const [{ render, renderDoc, docsCss, guidesCopy, researchCopy }, rawShell, robots, guides, docs] = await Promise.all([
+  const [{ render, renderDoc, docsCss, guidesCopy }, rawShell, robots, guides, docs] = await Promise.all([
     import(pathToFileURL(server.pathname).href),
     readFile(new URL('index.html', dist), 'utf8'),
     readFile(new URL('robots.txt', dist), 'utf8'),
@@ -295,7 +288,6 @@ export async function prerender({ siteRoot = new URL('../', import.meta.url) } =
   const html = injectAppMarkup(shell, render('/', guides))
   const markdown = htmlToAgentMarkdown(html)
 
-  const tutorials = guides.filter((guide) => guide.section !== 'research')
   const research = guides.filter((guide) => guide.section === 'research')
   const indexHtml = rebaseNestedAssets(guidesIndexMetadata(injectAppMarkup(shell, render('/guides/', guides))), 1)
   const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'))
@@ -328,25 +320,13 @@ export async function prerender({ siteRoot = new URL('../', import.meta.url) } =
     {
       path: '/guides/',
       kind: 'page',
-      lastmod: latestGuideUpdate(tutorials),
+      lastmod: latestGuideUpdate(guides),
       html: indexHtml,
-      markdown: guidesIndexMarkdown(tutorials, {
+      markdown: guidesIndexMarkdown(guides, {
         title: guidesIndexTitle,
         description: guidesIndexDescription,
         heading: guidesCopy.h1,
         lead: guidesCopy.lead,
-      }),
-    },
-    {
-      path: '/research/',
-      kind: 'page',
-      lastmod: latestGuideUpdate(research),
-      html: rebaseNestedAssets(researchIndexMetadata(injectAppMarkup(shell, render('/research/', guides))), 1),
-      markdown: guidesIndexMarkdown(research, {
-        title: researchIndexTitle,
-        description: researchIndexDescription,
-        heading: researchCopy.h1,
-        lead: researchCopy.lead,
       }),
     },
     ...guides.map((guide) => ({
@@ -376,10 +356,15 @@ export async function prerender({ siteRoot = new URL('../', import.meta.url) } =
   ])
   // Static preview hosts do not run Pages middleware. Keep the former URL
   // usable there too; production sends a 301 before reaching this fallback.
-  const oldArticle = new URL('guides/reverse-engineered-oled-monitor/', dist)
+  async function redirect(from, to, label) {
+    const folder = new URL(from, dist)
+    await mkdir(folder, { recursive: true })
+    await writeFile(new URL('index.html', folder), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page moved | Candela</title><link rel="canonical" href="${siteUrl}${to.split('#')[0]}"><meta http-equiv="refresh" content="0;url=${to}"></head><body><a href="${to}">${label}</a></body></html>`)
+  }
+  await redirect('research/', '/guides/#research', 'Research in Guides')
+  await writeFile(new URL('research/index.md', dist), '[Research in Guides](/guides/#research)\n')
   if (research.some((guide) => guide.slug === 'reverse-engineered-oled-monitor')) {
-    await mkdir(oldArticle, { recursive: true })
-    await writeFile(new URL('index.html', oldArticle), '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Article moved | Candela</title><link rel="canonical" href="https://candela.fyi/research/reverse-engineered-oled-monitor/"><meta http-equiv="refresh" content="0;url=/research/reverse-engineered-oled-monitor/"></head><body><p>This article has moved to <a href="/research/reverse-engineered-oled-monitor/">Research</a>.</p></body></html>')
+    await redirect('guides/reverse-engineered-oled-monitor/', '/research/reverse-engineered-oled-monitor/', 'Read the OLED investigation')
   }
   await rm(new URL('dist-ssr/', siteRoot), { recursive: true, force: true })
 }

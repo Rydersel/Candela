@@ -1,144 +1,99 @@
-/* A desk of windows on a fixed 12:7 stage over a desktop picture. Each slot
-   is positioned in percentages of the stage (inline, from the layer table),
-   so the whole composition scales as one picture while every capture keeps
-   its own pixels. Colours derive from the palette tokens. */
-
+/* Match the frame's camera. A 2.30 × 1.64 studio view, a 5.15-unit lens
+   distance and a 2 × 0.8372 panel. Project the whole desktop once so the
+   moving windows never leave the glass. */
 .hero-comp {
   position: relative;
-  aspect-ratio: 2000 / 1166;
   width: 100%;
-  overflow: hidden;
-  /* The export's geometry: corner radius, and windows that run past the edge
-     clipped by the frame, so the composition reads as one picture. */
-  border-radius: clamp(14px, 1.6vw, 24px);
-  background: var(--surface);
+  aspect-ratio: 2300 / 1640;
+  perspective: 223.913cqw;
+  /* Level lens, offset 0.066 left and 0.66 up in the studio view. */
+  perspective-origin: 47.13% 9.756%;
+  pointer-events: none;
 }
 
-.hero-comp-bg {
+.hero-chassis {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.hero-comp::before,
+.hero-glass {
+  position: absolute;
+  top: 50%;
+  left: 47.13%;
+  width: 174.1%;
+  height: 102.27%;
+  transform-origin: 50% 64.21%;
+  transform: translate(-50%, -64.21%) rotateY(-.405rad) scale(.5);
+  border-radius: .42cqw;
+}
+
+.hero-glass {
+  overflow: hidden;
+  background: var(--surface);
+  isolation: isolate;
+}
+
+.hero-comp-bg, .hero-comp-tint, .hero-glass::after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  z-index: 0;
 }
 
-/* The desktop at three quarters: the page's own dark shows through a quarter
-   of the way, so the wallpaper sits under the windows rather than competing
-   with them. */
 .hero-comp-tint {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  background: color-mix(in srgb, var(--bg) 25%, transparent);
-  pointer-events: none;
+  background: color-mix(in srgb, var(--bg) 22%, transparent);
+}
+
+.hero-glass::after {
+  content: '';
+  background: linear-gradient(117deg, rgb(255 228 190 / 6%), transparent 34%, transparent 72%, rgb(178 206 255 / 4%));
+  box-shadow: inset 0 0 2px 1px rgb(0 0 0 / 38%);
 }
 
 .hero-comp-slot {
   position: absolute;
-  animation: hero-comp-arrive 0.9s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: hero-comp-arrive .95s cubic-bezier(.16, 1, .3, 1) both;
 }
 
 .hero-comp-win {
-  display: block;
   width: 100%;
   height: auto;
-  /* The captures carry macOS's rounded corners in their alpha; this radius
-     follows them at the sizes the stage renders, so the hairline hugs the
-     corner instead of squaring it. */
-  border-radius: clamp(8px, 0.9vw, 13px);
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent),
-    0 22px 48px -12px color-mix(in srgb, var(--bg) 96%, transparent),
-    0 8px 22px color-mix(in srgb, var(--bg) 70%, transparent);
+  border-radius: 1.45cqw;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 12%),
+              0 2cqw 5cqw -1cqw rgb(0 0 0 / 62%),
+              0 .4cqw 1.8cqw rgb(0 0 0 / 38%);
 }
 
-/* Depth order, back to front: the display page, then Health in front of
-   it, the heat map and the menu-bar controls floating over both. */
-.hero-comp-slot-display {
-  z-index: 1;
-}
-
-.hero-comp-slot-display .hero-comp-win {
-  filter: brightness(0.9);
-}
-
-.hero-comp-slot-health {
-  z-index: 2;
-}
-
-.hero-comp-slot-heatmap,
-.hero-comp-slot-menubar {
-  z-index: 3;
-}
-
-.hero-comp-slot-menubar .hero-comp-win {
-  border-radius: clamp(8px, 0.8vw, 12px);
-}
-
-/* A thin gold frame on the desktop, with one bright point of light that
-   travels the perimeter: the frame catching the light, in the glance
-   band's idiom. The ring is a conic gradient masked to a 1px border; the
-   angle is the only thing that moves. */
-.hero-comp-ring {
-  position: absolute;
-  inset: 0;
-  z-index: 4;
-  border-radius: inherit;
-  padding: 1px;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-/* The sweep is a fixed gradient on an oversized square that rotates, so
-   each frame is a transform of a cached layer. Animating the gradient's
-   angle instead re-rasterised the whole ring every frame, which on a
-   machine without GPU acceleration was most of the page's main-thread time. */
-.hero-comp-ring::before {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0deg,
-    color-mix(in srgb, var(--accent) 85%, white) 14deg,
-    transparent 34deg,
-    transparent 360deg
-  );
-  will-change: transform;
-  animation: hero-comp-ring 7s linear 1.2s infinite;
-}
+.hero-comp-slot-display .hero-comp-win { filter: brightness(.92); }
+.hero-comp-slot-menubar .hero-comp-win { border-radius: 1.26cqw; }
 
 @keyframes hero-comp-arrive {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@keyframes hero-comp-ring {
-  to {
-    transform: rotate(360deg);
-  }
+  from { opacity: 0; transform: translateY(2.5cqw) scale(.978); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-comp-slot,
-  .hero-comp-ring::before {
-    animation: none;
-  }
+  .hero-comp-slot { animation: none; }
+}
 
+/* The light follows the projected glass behind the bezel. Only its opacity
+   changes, so the screen and its contents stay in place. */
+@media (hover: hover) and (pointer: fine) {
+  .hero-glass { pointer-events: auto; }
+  .hero-glass > * { pointer-events: none; }
+  .hero-comp::before {
+    content: '';
+    box-shadow:
+      0 0 4cqw .55cqw rgb(255 197 121 / 17%),
+      0 0 16cqw 2cqw rgb(255 165 69 / 13%);
+    opacity: 0;
+  }
+  .hero-comp:hover::before { opacity: 1; }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero-comp::before { transition: opacity .42s ease; }
 }
