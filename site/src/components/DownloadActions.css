@@ -28,7 +28,8 @@
 }
 
 .download-primary:hover { filter: brightness(1.08); }
-.download-star:hover { color: #ffce81; }
+.download-github svg { width: 1.12em; height: 1.12em; }
+.download-github:hover { color: #ffce81; }
 
 @media (min-width: 901px) and (max-width: 1100px) {
   .hero-copy .download-actions { gap: 1.1rem; }

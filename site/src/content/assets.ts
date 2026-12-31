@@ -6,6 +6,8 @@
 // setup. The type samples use one raster strip and one vector drawing. The
 // Checkup illustration shows one failed RGB triplet under a loupe.
 
+import overview from '../assets/media/candela-overview.mp4'
+import overviewHevc from '../assets/media/candela-overview-hevc.mp4'
 import afterHours from '../assets/media/after-hours.mp4'
 import afterHoursHevc from '../assets/media/after-hours-hevc.mp4'
 import lidMotion from '../assets/after-hours/lid.mp4'
@@ -57,6 +59,13 @@ export const inspection = { lens, white, red, green, blue }
 
 export const keepAwakeMotion = lidMotion
 export const keepAwakeFrames = [running, closed, done] as const
+
+export const overviewFilm = {
+  src: overview,
+  srcHevc: overviewHevc,
+  title: 'Candela',
+  duration: '1:26',
+}
 
 export const controlsFilm = {
   src: macKeys,
