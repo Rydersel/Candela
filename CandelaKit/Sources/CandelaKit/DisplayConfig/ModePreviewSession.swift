@@ -29,12 +29,14 @@ public struct PreviewedMode: Sendable, Equatable {
 /// A mode can leave a display unreadable, and then nobody can click "Keep", so
 /// the safe outcome is the one that happens when nobody answers.
 /// `.preview` scope is a second backstop: `kCGConfigureForAppOnly` reverts if
-/// the app dies. An actor because the countdown and the answer race.
+/// the app dies. Guarded session previews must instead arm an independent
+/// recovery process first. An actor because the countdown and the answer race.
 ///
 /// Invariants the safety argument rests on:
 /// - No preview begins until the fallback mode has been read.
 /// - A recovery can only become keepable after an initial framebuffer
-///   mismatch is verified on recheck with a fresh countdown.
+///   mismatch is verified on recheck. Guarded previews retain their
+///   original deadline even when the requested mode appears late.
 /// - A preview stays outstanding until a resolution succeeds, which is why every
 ///   guard asks "is a preview applied?" and never "was an answer given?". A
 ///   throw never invalidates the fallback: a refusal left the display alone, and
@@ -58,6 +60,11 @@ public actor ModePreviewSession {
 
   private let configurator: any DisplayConfiguring
   private let countdownSeconds: Int
+  private let protection: ModePreviewProtection?
+  private var guarded: (change: ProtectedSwitch, watch: any ModeWatch)?
+  private var reverting = false
+  private var staging = false
+  public private(set) var lastProtection: String?
 
   private var outstanding: OutstandingPreview?
   private var countdown = PreviewCountdown()
@@ -75,7 +82,9 @@ public actor ModePreviewSession {
 
   /// Thirty seconds, matching `MirrorPreviewSession`. Fifteen was not long
   /// enough to find and read a confirmation on a display whose text just halved.
-  public init(configurator: any DisplayConfiguring, countdownSeconds: Int = 30) {
+  public init(configurator: any DisplayConfiguring, countdownSeconds: Int = 30,
+              protection: ModePreviewProtection? = nil) {
+    self.protection = protection
     self.configurator = configurator
     self.countdownSeconds = countdownSeconds
   }
@@ -103,11 +112,12 @@ public actor ModePreviewSession {
   ///
   /// `begin()` on another display refuses when it cannot revert an outstanding
   /// preview, so one departed display would otherwise wedge mode switching for
-  /// every other display. The departed mode was app-scoped and is renegotiated
-  /// on return, so `.reverted` is the honest outcome.
+  /// every other display. Stop recovery so a reused ID cannot inherit it.
   @discardableResult
   public func discard(displayID: CGDirectDisplayID) -> Bool {
     guard outstanding?.displayID == displayID else { return false }
+    guarded?.watch.stop()
+    guarded = nil
     outstanding = nil
     countdown.disarm()
     lastOutcome = .reverted
@@ -115,8 +125,9 @@ public actor ModePreviewSession {
   }
 
   public func begin(
-    mode: DisplayMode, on displayID: CGDirectDisplayID
+    mode: DisplayMode, on displayID: CGDirectDisplayID, allowProtection: Bool = true
   ) -> Result<Void, DisplayConfigError> {
+    lastProtection = nil
     if let outstanding, !displayStillMatches(outstanding.displayID, identity: outstanding.displayIdentity) {
       discard(displayID: outstanding.displayID)
       lastOutcome = .stale
@@ -134,6 +145,11 @@ public actor ModePreviewSession {
       : configurator.displays().first(where: { $0.id == displayID })?.identity
     else {
       return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
+    }
+    // Capture the requested display's identity before reverting. A revert
+    // can clear the only record that the ID belonged to another panel.
+    if guarded != nil {
+      if case let .failed(error) = revertOutstanding() { return .failure(error) }
     }
     let previous: DisplayMode
 
@@ -172,14 +188,37 @@ public actor ModePreviewSession {
       lastOutcome = .stale
       return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
     }
+    var protectionForApply: (change: ProtectedSwitch, watch: any ModeWatch)?
+    if outstanding == nil, allowProtection, let protection,
+       let change = ProtectedSwitch(display: displayID, identity: displayIdentity, original: previous,
+                                    target: mode, using: configurator) {
+      if let watch = protection.arm(change) {
+        guard watch.isRunning, change.live(in: configurator) == previous else {
+          watch.stop()
+          return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
+        }
+        protectionForApply = (change, watch)
+        lastProtection = "guarded session"
+      } else {
+        lastProtection = "temporary preview, recovery helper unavailable"
+      }
+    }
     do {
-      selection = try configurator.apply(mode, to: displayID, scope: .preview, matchingVariableRefresh: nil)
+      let scope: DisplayConfigScope = protectionForApply == nil ? .preview : .session
+      selection = try configurator.apply(mode, to: displayID, scope: scope, matchingVariableRefresh: nil)
+      if let change = protectionForApply?.change, change.live(in: configurator) != mode {
+        throw DisplayConfigError(unhonouredCommit: .init(
+          requested: mode, achieved: configurator.achievedMode(for: displayID), selection: selection))
+      }
     } catch let error as DisplayConfigError {
       // A commit the display did not honour is not a refusal: the display is on a
       // mode nobody picked, and failing here would leave it there with no
       // countdown. So it is captured like a success; the fallback read before the
       // apply is still the way back, and the countdown takes it.
-      guard let commit = error.unhonouredCommit else { return .failure(error) }
+      guard let commit = error.unhonouredCommit else {
+        protectionForApply?.watch.stop()
+        return .failure(error)
+      }
       unhonoured = commit
       guard displayStillMatches(displayID, identity: displayIdentity) else {
         discard(displayID: displayID)
@@ -196,6 +235,7 @@ public actor ModePreviewSession {
             lastOutcome = .stale
             return .failure(error)
           }
+          protectionForApply?.watch.stop()
           outstanding = nil
           countdown.disarm()
           lastOutcome = .reverted
@@ -213,6 +253,45 @@ public actor ModePreviewSession {
       discard(displayID: displayID)
       lastOutcome = .stale
       return .failure(DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue))
+    }
+    guarded = protectionForApply
+    reverting = false
+    staging = false
+    // Only the exact original framebuffer, observed again after the direct
+    // request settled, permits the one alternative path. No timer, failed
+    // Keep, unknown mode or controller mismatch can initiate another write.
+    if let guarded, let commit = unhonoured,
+       commit.scanoutTiming == nil, commit.achieved == previous,
+       let bridge = guarded.change.bridge,
+       guarded.change.live(in: configurator) == previous, guarded.watch.stage(true) {
+      staging = true
+      lastProtection = "guarded session via 3008 × 1692 at 60 Hz"
+      do {
+        guard guarded.watch.isRunning, guarded.change.live(in: configurator) == previous else {
+          throw DisplayConfigError(cgErrorCode: CGError.invalidOperation.rawValue)
+        }
+        try configurator.apply(bridge, to: displayID, scope: .session)
+        guard guarded.watch.isRunning, guarded.change.live(in: configurator) == bridge else {
+          throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
+        }
+        selection = try configurator.apply(mode, to: displayID, scope: .session, matchingVariableRefresh: nil)
+        guard guarded.change.live(in: configurator) == mode, guarded.watch.stage(false) else {
+          throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
+        }
+        staging = false
+        unhonoured = nil
+      } catch {
+        // Never return a keepable preview of the intermediate. Attempt
+        // recovery now and retain the original countdown if it fails.
+        let failure = DisplayConfigError(unhonouredCommit: .init(
+          requested: mode, achieved: configurator.achievedMode(for: displayID), selection: commit.selection))
+        outstanding = OutstandingPreview(displayID: displayID, previousMode: previous,
+          previewedMode: mode, displayIdentity: displayIdentity, unhonouredCommit: failure.unhonouredCommit)
+        countdown.arm(seconds: countdownSeconds)
+        latestRecoveryCheck = nil
+        if case .failed = revertOutstanding() { return .success(()) }
+        return .failure(failure)
+      }
     }
     // Retain the requested mode to match answers, even when recovery is the
     // only available action.
@@ -271,7 +350,7 @@ public actor ModePreviewSession {
       lastOutcome = failure
       return failure
     }
-    guard answered.unhonouredCommit == nil else { return .stale }
+    guard answered.unhonouredCommit == nil, !reverting else { return .stale }
     return resolve(
       applying: outstanding.previewedMode, to: outstanding.displayID, success: .committed,
       restoring: false
@@ -290,11 +369,21 @@ public actor ModePreviewSession {
   /// outcome when it expires.
   public func tick() -> PreviewOutcome? {
     guard let current = outstanding, countdown.isArmed else { return nil }
+    if let guarded, !guarded.watch.isRunning { return revertOutstanding() }
+    if let guarded, current.unhonouredCommit == nil, !reverting {
+      let live = guarded.change.live(in: configurator)
+      if live != current.previewedMode {
+        latestRecoveryCheck = nil
+        outstanding?.unhonouredCommit = .init(requested: current.previewedMode, achieved: live,
+                                              selection: current.selection)
+        outstanding?.awaitingFramebuffer = true
+      }
+    }
     let expired = countdown.tick()
     // Screen notifications can all arrive before readback settles. Use the
     // existing clock for two early reads, then the final check at expiry.
     // Only a verified late change can restart the confirmation window.
-    if current.awaitingFramebuffer {
+    if current.awaitingFramebuffer && !(expired && guarded != nil) {
       let elapsed = countdownSeconds - countdown.remaining
       if expired || elapsed == 1 || elapsed == 3 {
         if recheckRecovery(on: current.displayID) { return nil }
@@ -318,7 +407,8 @@ public actor ModePreviewSession {
     // Revealed modes are staged by ID. A different handle with identical
     // geometry cannot authorize Keep, just as on the initial apply.
     let sameHandle = !mode.isRevealed || achieved?.ioModeID == mode.ioModeID
-    let verified = matches && sameHandle && (timing == nil ? !item.hasScanout : ScanoutVerification.verdict(
+    let exactWhenGuarded = guarded == nil || achieved == mode
+    let verified = matches && sameHandle && exactWhenGuarded && (timing == nil ? !item.hasScanout : ScanoutVerification.verdict(
       requested: mode, nativePixels: configurator.nativePixels(for: displayID), timing: timing) == .verified)
     guard displayStillMatches(displayID, identity: item.displayIdentity) else { return false }
     func geometry(_ value: DisplayMode) -> String {
@@ -333,7 +423,8 @@ public actor ModePreviewSession {
     if verified {
       outstanding?.unhonouredCommit = nil
       outstanding?.awaitingFramebuffer = false
-      countdown.arm(seconds: countdownSeconds)
+      // The independent rescue deadline does not restart after a late read.
+      if guarded == nil { countdown.arm(seconds: countdownSeconds) }
       lastOutcome = nil
     } else {
       outstanding?.unhonouredCommit = .init(
@@ -352,6 +443,7 @@ public actor ModePreviewSession {
     // Even a refusal before the restore commits must not turn a requested
     // revert into a Keep offer on a later display notification.
     self.outstanding?.awaitingFramebuffer = false
+    if guarded != nil { reverting = true }
     return resolve(
       applying: outstanding.previousMode, to: outstanding.displayID, success: .reverted,
       restoring: true
@@ -386,7 +478,39 @@ public actor ModePreviewSession {
       return .stale
     }
     do {
-      if restoring {
+      if let guarded {
+        let change = guarded.change
+        if restoring {
+          guard let live = change.live(in: configurator) else {
+            throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
+          }
+          if live != change.target && live != change.original && !(staging && live == change.bridge) {
+            discard(displayID: displayID)
+            lastOutcome = .stale
+            return .stale
+          }
+          guard change.live(in: configurator) == live else {
+            throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
+          }
+          if live != change.original {
+            try configurator.restore(change.original, to: displayID, scope: .session)
+          }
+          guard change.live(in: configurator) == change.original else {
+            throw DisplayConfigError(unhonouredCommit: .init(
+              requested: change.original, achieved: configurator.achievedMode(for: displayID)))
+          }
+          guarded.watch.stop()
+        } else {
+          // The mode already belongs to the session. Keep must never replay a
+          // mode that disappeared before the person could inspect it.
+          guard change.canKeep(in: configurator), guarded.watch.keep() else {
+            throw DisplayConfigError(unhonouredCommit: .init(
+              requested: mode, achieved: configurator.achievedMode(for: displayID),
+              selection: outstanding?.selection))
+          }
+        }
+        self.guarded = nil
+      } else if restoring {
         try configurator.restore(mode, to: displayID, scope: .session)
       } else {
         // A late match can disappear before the user sees it. Compare the

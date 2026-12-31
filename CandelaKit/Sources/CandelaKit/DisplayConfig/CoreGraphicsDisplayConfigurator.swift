@@ -760,6 +760,11 @@ public struct CoreGraphicsDisplayConfigurator: DisplayConfiguring {
 
   // MARK: - Private
 
+  /// Check for ambiguous modes before the picker combines refresh twins.
+  func publishedForProtection(_ displayID: CGDirectDisplayID) -> [DisplayMode] {
+    copyModes(displayID).map { Self.displayMode(ioModeID: $0.0, mode: $0.1) }
+  }
+
   /// The option is not optional in practice: without it CoreGraphics returns
   /// only 1x modes, so every HiDPI mode is missing from the list entirely,
   /// including the one most displays are currently running.
