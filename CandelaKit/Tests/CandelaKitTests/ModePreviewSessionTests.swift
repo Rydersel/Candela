@@ -25,6 +25,11 @@ final class FakeConfigurator: DisplayConfiguring, @unchecked Sendable {
 
   private let lock = NSLock()
   private var _applied: [Applied] = []
+  private var _refuseAfter: Int?
+  var refuseAfter: Int? {
+    get { lock.withLock { _refuseAfter } }
+    set { lock.withLock { _refuseAfter = newValue } }
+  }
   private var _appliedDisplayIDs: [CGDirectDisplayID] = []
   private var _current: DisplayMode?
   private var _restorationOverride: DisplayMode?
@@ -162,6 +167,10 @@ final class FakeConfigurator: DisplayConfiguring, @unchecked Sendable {
     try lock.withLock {
       if let _failWith, _failOnlyDisplay == nil || _failOnlyDisplay == displayID {
         throw _failWith
+      }
+      if _refuseAfter == _applied.count {
+        _refuseAfter = nil
+        throw DisplayConfigError(cgErrorCode: CGError.cannotComplete.rawValue)
       }
       _applied.append(Applied(modeID: mode.ioModeID, scope: scope))
       _appliedDisplayIDs.append(displayID)

@@ -1,14 +1,21 @@
 import CandelaKit
 import SwiftUI
 
-/// Two gates that run BEFORE any app machinery. First the `--vd-engage` helper
-/// contract: the virtual display host re-executes this binary to enumerate
-/// display modes, which the creating process cannot do, and that call never
-/// returns. Then the single-instance guard, so a copy that quits here never
-/// builds an `AppModel`, starts the updater or touches gamma.
+/// Handle resolution recovery and virtual display enumeration before the
+/// single-instance check. Only the primary app builds an AppModel, starts
+/// the updater or touches gamma.
 @main
 enum CandelaMain {
-  static func main() {
+  @MainActor static func main() {
+    if ModePreviewProtection.isRecoveryProcess {
+      // Keep CoreGraphics current even if the previewing process stalls.
+      // No app model, updater, single-instance alert or DDC writer here.
+      let app = NSApplication.shared
+      app.setActivationPolicy(.prohibited)
+      DispatchQueue.global(qos: .userInitiated).async { ModePreviewProtection.runRecoveryProcess() }
+      app.run()
+      exit(2)
+    }
     VirtualDisplayHost.handleEngageHelperInvocation()
     SingleInstanceGuard.terminateIfAlreadyRunning()
     CandelaApp.main()

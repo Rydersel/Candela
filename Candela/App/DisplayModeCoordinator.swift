@@ -552,7 +552,9 @@ final class DisplayModeCoordinator {
     self.configurator = configurator
     self.persistence = persistence
     countdown = PreviewCountdownDriver(interval: countdownInterval)
-    session = ModePreviewSession(configurator: configurator)
+    let protection = configurator is CoreGraphicsDisplayConfigurator
+      ? Bundle.main.executableURL.map { ModePreviewProtection(executable: $0) } : nil
+    session = ModePreviewSession(configurator: configurator, protection: protection)
     // Observed here rather than in a pane: a display can depart while its pane
     // is being dismissed for that very reason, and an outstanding preview on a
     // departed display has to be dropped whether or not anything is on screen.
@@ -1782,7 +1784,12 @@ final class DisplayModeCoordinator {
     }
     let source = surface == .guidedSetup ? "guided setup" : "preview"
     let previousID = preview?.displayID
-    switch await session.begin(mode: mode, on: displayID) {
+    let started = await session.begin(mode: mode, on: displayID,
+      allowProtection: automationAllowed == nil && surface != .guidedSetup && profileRequest == nil)
+    let path = await session.lastProtection
+    if let path { log.notice("Resolution preview on display \(displayID): \(path, privacy: .public)") }
+    let diagnosticSource = path.map { "\(source) · \($0)" } ?? source
+    switch started {
     case .success:
       // Before the await: a tick from the previous driver landing during `adopt`
       // knocks seconds off the fresh preview. Narrows the window, does not close it.
@@ -1792,7 +1799,7 @@ final class DisplayModeCoordinator {
       currentRequest = request
       await adopt(.clear)
       if let commit = preview?.unhonouredCommit, let request {
-        recordProblem(commit, key: request.key, source: source, previewID: request.id)
+        recordProblem(commit, key: request.key, source: diagnosticSource, previewID: request.id)
         transition(request, to: "failed", reason: DisplayModeCopy.diagnostic(.init(unhonouredCommit: commit)))
       } else {
         transition(request, to: "verified")
@@ -1805,7 +1812,7 @@ final class DisplayModeCoordinator {
       } else {
         if previousID != displayID { finishRequest("reverted", ending: "restored automatically") }
         if let commit = error.unhonouredCommit, let request {
-          recordProblem(commit, key: request.key, source: source, previewID: request.id)
+          recordProblem(commit, key: request.key, source: diagnosticSource, previewID: request.id)
         }
       }
       transition(request, to: "failed", reason: DisplayModeCopy.diagnostic(error))
