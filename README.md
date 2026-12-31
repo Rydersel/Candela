@@ -25,15 +25,16 @@
   <img src="https://img.shields.io/badge/signed%20%26%20notarized-Apple-e8a13a" alt="Signed and notarized">&nbsp;<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e8a13a" alt="MIT license"></a>
 </p>
 
+
+<p align="center">
+  <img src=".github/assets/readme/overview.webp" width="100%" alt="The display software Apple forgot to ship. Display controls, OLED burn-in protection, panel health and automation. Free and open source.">
+</p>
+
 <p align="center">
   <strong>New in 1.1</strong> &nbsp; <a href="#display-profiles">Display&nbsp;profiles</a> ·
   <a href="#command-line-and-ai-agents">CLI&nbsp;and&nbsp;AI&nbsp;agents</a> ·
   <a href="https://candela.fyi/docs/automation/#close-the-lid-during-a-job">Closed-lid&nbsp;jobs</a> ·
   <a href="https://candela.fyi/docs/">Documentation</a>
-</p>
-
-<p align="center">
-  <img src=".github/assets/readme/overview.webp" width="100%" alt="The display software Apple forgot to ship. Display controls, OLED burn-in protection, panel health and automation. Free and open source.">
 </p>
 
 ## Install
