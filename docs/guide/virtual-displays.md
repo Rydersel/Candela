@@ -22,6 +22,6 @@ Choose **Remove Display…** and confirm **Remove**. Windows move to your other 
 
 ## Limits
 
-Virtual displays have no hardware brightness or DDC controls. They rely on a [private macOS interface](../../README.md#a-note-on-private-apis) that may change with macOS updates.
+Virtual displays have no hardware brightness or DDC controls. They rely on a private macOS interface that may change with macOS updates.
 
 macOS keeps a colour profile for each display identity. Candela reuses one identity per slot, even after removal.

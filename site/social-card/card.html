@@ -7,8 +7,8 @@
      2560x1280 for the GitHub social preview (uploaded in the repository
      settings, not committed); downscale each by half. Two more variants:
      &windows=1&t=20 at 2400x1260 adds the app's windows for posts that should
-     show the UI, and the README hero is &hero=1&t=20 at 2400x1400 with a
-     transparent page. -->
+     show the UI. Capture card.html?hero=1&t=20&p=0.5&sw=0.8 at 2400x1150
+     with a transparent page for .github/assets/readme/overview.webp. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -170,13 +170,33 @@
      the frame separates the card from GitHub's dark page. */
   .card.hero { border-radius: 28px; }
   .card.hero .brand { display: none; }
-  .card.hero .content { padding: 110px 112px; width: 1240px; }
-  .card.hero .headline { font-size: 108px; margin: auto 0 0; }
-  .card.hero .meta { margin: 52px 0 auto; }
-  .card.hero .win-display { left: 1160px; top: 90px; width: 1140px; }
-  .card.hero .win-menubar { left: 2150px; top: 50px; width: 230px; }
-  .card.hero .win-health  { left: 1440px; top: 600px; width: 940px; }
-  .card.hero .win-heatmap { left: 1040px; top: 900px; width: 420px; }
+  .card.hero #swirl { transform: scaleY(1.16); transform-origin: top; opacity: 0.83; }
+  .card.hero .content { justify-content: center; padding: 0 0 12px 144px; width: 1100px; }
+  .card.hero .headline {
+    margin: 0;
+    font-size: 152px;
+    line-height: 1.02;
+    letter-spacing: -0.052em;
+    font-weight: 644;
+    color: #faf7f4;
+  }
+  .card.hero .headline span {
+    display: block;
+    margin-top: 43px;
+    font-size: 94px;
+    line-height: 1.12;
+    letter-spacing: -0.051em;
+    font-weight: 618;
+    background: linear-gradient(95deg, #ffe2a7, #ffbd5e 55%, #ea963a);
+    background-clip: text;
+    color: transparent;
+  }
+  .card.hero .meta { margin: 60px 0 0; gap: 34px; }
+  .card.hero .pillars, .card.hero .foss { font-size: 42px; letter-spacing: -0.015em; line-height: 1.4; }
+  .card.hero .pillars { color: #dfd7cb; }
+  .card.hero .win-display { left: 1076px; top: 103px; width: 1080px; }
+  .card.hero .win-menubar { left: 2020px; top: 312px; width: 305px; }
+  .card.hero .win-heatmap { left: 1020px; top: 597px; width: 444px; }
   .card.hero .frame { position: absolute; inset: 0; border: 4px solid rgba(232, 161, 58, 0.62); border-radius: 28px; z-index: 10; }
   /* GitHub's repo list card crops the preview to about 2.7:1, losing the top
      and bottom ~13% of a 2:1 image. The brand row and the footer stay inside
@@ -233,23 +253,26 @@ if (Q.get('windows') || Q.get('hero')) {
   stage.className = 'stage';
   const H = '../src/assets/captures/hero/';
   for (const [k, f] of [['display', 'display-1280'], ['heatmap', 'heatmap-576'], ['health', 'health-1280'], ['menubar', 'menubar-352']]) {
+    if (Q.get('hero') && k === 'health') continue;
     const img = document.createElement('img');
     img.className = 'win win-' + k;
     img.src = H + f + '.webp';
     stage.appendChild(img);
   }
   card.insertBefore(stage, card.querySelector('.content'));
-  document.querySelector('.pillars').innerHTML = 'Panel health<span class="dot">&middot;</span>Burn-in protection<br>Display profiles<span class="dot">&middot;</span>CLI and automation';
-  if (!Q.get('hero')) document.querySelector('.foss').innerHTML = 'Free and open source<span class="dot">&middot;</span>candela.fyi';
-}
-if (Q.get('hero')) {
-  const card = document.querySelector('.card');
-  card.classList.add('hero');
-  const frame = document.createElement('div');
-  frame.className = 'frame';
-  card.appendChild(frame);
-  document.documentElement.style.background = 'transparent';
-  document.body.style.background = 'transparent';
+  if (Q.get('hero')) {
+    card.classList.add('hero');
+    card.querySelector('.headline').innerHTML = 'The display<br>software<span>Apple forgot to ship.</span>';
+    card.querySelector('.pillars').innerHTML = 'Display controls<span class="dot">&middot;</span>OLED burn-in protection<br>Panel health<span class="dot">&middot;</span>Automation';
+    const frame = document.createElement('div');
+    frame.className = 'frame';
+    card.appendChild(frame);
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+  } else {
+    card.querySelector('.pillars').innerHTML = 'Panel health<span class="dot">&middot;</span>Burn-in protection<br>Display profiles<span class="dot">&middot;</span>CLI and automation';
+    card.querySelector('.foss').innerHTML = 'Free and open source<span class="dot">&middot;</span>candela.fyi';
+  }
 }
 if (Q.get('o')) document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('swirl').style.opacity = Q.get('o');
